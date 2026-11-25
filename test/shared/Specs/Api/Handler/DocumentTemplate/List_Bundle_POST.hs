@@ -14,6 +14,7 @@ import Test.Hspec.Wai hiding (shouldRespondWith)
 import Test.Hspec.Wai.Matcher
 
 import Shared.Api.Resource.Error.ErrorJM ()
+import Shared.Constant.DocumentTemplate
 import Shared.Constant.Workspace
 import Shared.Database.DAO.DocumentTemplate.DocumentTemplateAssetDAO
 import Shared.Database.DAO.DocumentTemplate.DocumentTemplateDAO
@@ -26,6 +27,8 @@ import qualified Shared.Database.Migration.Development.DocumentTemplate.Document
 import Shared.Localization.Messages.Coordinate.Public
 import Shared.Localization.Messages.DocumentTemplate.Public
 import Shared.Localization.Messages.Workspace.Public
+import Shared.Model.Common.SemVer2Tuple
+import Shared.Model.Coordinate.Coordinate
 import Shared.Model.DocumentTemplate.DocumentTemplate
 import Shared.Model.DocumentTemplate.DocumentTemplateJM ()
 import Shared.Model.DocumentTemplate.DocumentTemplateSimple
@@ -48,8 +51,10 @@ list_bundle_POST requestContext =
     test_201 requestContext
     test_201_used_file_uuids requestContext
     test_201_same_coordinate_in_other_plane requestContext
+    test_201_older_minor_metamodel requestContext
     test_400 requestContext
     test_400_invalid_id requestContext
+    test_400_unsupported_metamodel requestContext
     test_400_invalid_archive requestContext
     test_401 requestContext
     test_403 requestContext
@@ -107,6 +112,7 @@ create_test_201 title requestContext multiWorkspace reqUrl expWorkspaceUuid =
       templateFromDb <- getOneFromDB (findDocumentTemplateByUuid resDto.uuid) requestContext
       liftIO $ templateFromDb.id `shouldBe` anotherWizardDocumentTemplate.id
       liftIO $ templateFromDb.workspaceUuid `shouldBe` expWorkspaceUuid
+      liftIO $ templateFromDb.metamodelVersion `shouldBe` documentTemplateMetamodelVersion
 
 -- ----------------------------------------------------
 -- ----------------------------------------------------
@@ -158,6 +164,28 @@ create_test_201_same_coordinate_in_other_plane title requestContext reqUrl exist
       assertResStatus status expStatus
       -- AND: Find result in DB and compare with expectation state
       assertCountInDB (findDocumentTemplatesFiltered [("id", anotherWizardDocumentTemplate.id)]) requestContext 2
+
+-- ----------------------------------------------------
+-- ----------------------------------------------------
+-- ----------------------------------------------------
+test_201_older_minor_metamodel requestContext =
+  it "HTTP 201 CREATED when the bundle has an older minor metamodel version" $
+    -- GIVEN: Prepare request
+    do
+      let bundle = toBundle (anotherWizardDocumentTemplate {metamodelVersion = SemVer2Tuple 19 0} :: DocumentTemplate) [] [] []
+      let reqBody = createMultipartBody (toDocumentTemplateArchive bundle [])
+      -- AND: Prepare expectation
+      let expStatus = 201
+      -- AND: Run migrations
+      runInContextIO DT_Migration.runMigration requestContext
+      -- WHEN: Call API
+      response <- request reqMethod (reqUrl <> "?tenant=true") reqHeaders reqBody
+      -- THEN: Compare response with expectation
+      let (status, _, resDto) = destructResponse response :: (Int, ResponseHeaders, DocumentTemplateSimple)
+      assertResStatus status expStatus
+      -- AND: Find result in DB and compare with expectation state
+      templateFromDb <- getOneFromDB (findDocumentTemplateByUuid resDto.uuid) requestContext
+      liftIO $ templateFromDb.metamodelVersion `shouldBe` SemVer2Tuple 19 0
 
 -- ----------------------------------------------------
 -- ----------------------------------------------------
@@ -216,6 +244,33 @@ test_400_invalid_id requestContext =
       let responseMatcher =
             ResponseMatcher {matchHeaders = expHeaders, matchStatus = expStatus, matchBody = bodyEquals expBody}
       response `shouldRespondWith` responseMatcher
+
+-- ----------------------------------------------------
+-- ----------------------------------------------------
+-- ----------------------------------------------------
+test_400_unsupported_metamodel requestContext =
+  it "HTTP 400 BAD REQUEST when the bundle has a newer minor metamodel version" $
+    -- GIVEN: Prepare request
+    do
+      let newerMinor = SemVer2Tuple documentTemplateMetamodelVersion.major (documentTemplateMetamodelVersion.minor + 1)
+      let template = anotherWizardDocumentTemplate {metamodelVersion = newerMinor} :: DocumentTemplate
+      let reqBody = createMultipartBody (toDocumentTemplateArchive (toBundle template [] [] []) [])
+      -- AND: Prepare expectation
+      let expStatus = 400
+      let expHeaders = resCtHeader : resCorsHeaders
+      let expBody =
+            encode . UserError $
+              _ERROR_VALIDATION__TEMPLATE_UNSUPPORTED_METAMODEL_VERSION (show . createCoordinate $ template) (show newerMinor) (show documentTemplateMetamodelVersion)
+      -- AND: Run migrations
+      runInContextIO DT_Migration.runMigration requestContext
+      -- WHEN: Call API
+      response <- request reqMethod (reqUrl <> "?tenant=true") reqHeaders reqBody
+      -- THEN: Compare response with expectation
+      let responseMatcher =
+            ResponseMatcher {matchHeaders = expHeaders, matchStatus = expStatus, matchBody = bodyEquals expBody}
+      response `shouldRespondWith` responseMatcher
+      -- AND: Find result in DB and compare with expectation state
+      assertCountInDB (findDocumentTemplatesFiltered [("id", template.id)]) requestContext 0
 
 -- ----------------------------------------------------
 -- ----------------------------------------------------

@@ -16,6 +16,8 @@ import Shared.Api.Resource.DocumentTemplate.DocumentTemplateChangeJM ()
 import Shared.Api.Resource.DocumentTemplate.Draft.DocumentTemplateDraftChangeDTO
 import Shared.Api.Resource.DocumentTemplate.Draft.DocumentTemplateDraftDetailJM ()
 import Shared.Api.Resource.Error.ErrorJM ()
+import Shared.Constant.DocumentTemplate
+import Shared.Database.DAO.DocumentTemplate.DocumentTemplateDAO
 import Shared.Database.DAO.DocumentTemplate.DocumentTemplateDraftDataDAO
 import Shared.Database.DAO.Package.KnowledgeModelPackageDAO
 import Shared.Database.DAO.Package.KnowledgeModelPackageEventDAO
@@ -26,6 +28,7 @@ import qualified Shared.Database.Migration.Development.DocumentTemplate.Document
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Package.KnowledgeModelPackages
 import Shared.Database.Migration.Development.Project.Data.Projects
 import Shared.Localization.Messages.KnowledgeModel.Public
+import Shared.Model.Common.SemVer2Tuple
 import Shared.Model.DocumentTemplate.DocumentTemplate
 import Shared.Model.DocumentTemplate.DocumentTemplateDraftDetail
 import Shared.Model.Error.Error
@@ -43,6 +46,7 @@ detail_PUT :: RequestContext -> SpecWith ((), Application)
 detail_PUT requestContext =
   describe "PUT /api/document-template-drafts/{uuid}" $ do
     test_200 requestContext
+    test_200_metamodel requestContext
     test_400 requestContext
     test_401 requestContext
     test_403 requestContext
@@ -103,6 +107,41 @@ create_test_200 title requestContext reqDto expDto =
       compareTemplateDtos resDto expDto
       -- AND: Find result in DB and compare with expectation state
       assertExistenceOfDocumentTemplateInDB requestContext wizardDocumentTemplateDeprecated
+
+-- ----------------------------------------------------
+-- ----------------------------------------------------
+-- ----------------------------------------------------
+test_200_metamodel requestContext = do
+  create_test_200_metamodel
+    "HTTP 200 OK if a draft of an older minor metamodel version is published"
+    requestContext
+    (SemVer2Tuple documentTemplateMetamodelVersion.major 0)
+    documentTemplateMetamodelVersion
+  create_test_200_metamodel
+    "HTTP 200 OK if a draft of another major metamodel version is published"
+    requestContext
+    (SemVer2Tuple (documentTemplateMetamodelVersion.major - 1) 0)
+    (SemVer2Tuple (documentTemplateMetamodelVersion.major - 1) 0)
+
+create_test_200_metamodel title requestContext draftMetamodelVersion expMetamodelVersion =
+  it title $
+    do
+      -- GIVEN: Prepare request
+      let reqDto = wizardDocumentTemplateDraftChangeDTO {phase = ReleasedDocumentTemplatePhase} :: DocumentTemplateDraftChangeDTO
+      -- AND: Prepare expectation
+      let expStatus = 200
+      -- AND: Run migrations
+      runInContextIO DT_Migration.runMigration requestContext
+      runInContextIO (updateDocumentTemplateById (wizardDocumentTemplateDraft {metamodelVersion = draftMetamodelVersion} :: DocumentTemplate)) requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders (reqBodyT reqDto)
+      -- THEN: Compare response with expectation
+      result <- destructResponse' response
+      let (status, _, _) = result :: (Int, ResponseHeaders, DocumentTemplateDraftDetail)
+      assertResStatus status expStatus
+      -- AND: Compare state in DB with expectation
+      templateFromDb <- getOneFromDB (findDocumentTemplateByUuid wizardDocumentTemplateDraft.uuid) requestContext
+      liftIO $ templateFromDb.metamodelVersion `shouldBe` expMetamodelVersion
 
 -- ----------------------------------------------------
 -- ----------------------------------------------------

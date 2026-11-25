@@ -174,7 +174,7 @@ guideTopics =
   ]
 
 formatSteps :: [String]
-formatSteps = ["json", "jinja", "pandoc", "weasyprint", "rdflib-convert", "archive", "excel", "enrich-docx"]
+formatSteps = ["json", "jinja", "pandoc", "weasyprint", "rdflib-convert", "archive", "excel", "enrich-docx", "graphviz", "d2", "chart"]
 
 templateFilters :: [String]
 templateFilters =
@@ -197,6 +197,11 @@ templateFilters =
   , "jinja2"
   , "error"
   , "extract_replies"
+  , "graphviz"
+  , "d2"
+  , "chart"
+  , "dot_escape"
+  , "d2_escape"
   , "not_empty"
   , "of_type"
   ]

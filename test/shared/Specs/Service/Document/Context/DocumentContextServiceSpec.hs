@@ -85,7 +85,7 @@ documentContextServiceSpec requestContext =
         jsonKeys (toJSON ctx) `shouldBe` contextKeys
         jsonKeys (toJSON project) `shouldBe` projectKeys
         jsonKeys (toJSON ctx.questionnaire) `shouldBe` questionnaireKeys
-        jsonField "metamodelVersion" (toJSON ctx) `shouldBe` String "19.0"
+        jsonField "metamodelVersion" (toJSON ctx) `shouldBe` String "19.1"
       it "sorts users, groups, perms and members" $ do
         runProjectMigrations requestContext
         let project = project1 {permissions = [nikolaPerm, bioGroupPerm, project1AlbertEditProjectPerm]} :: Project

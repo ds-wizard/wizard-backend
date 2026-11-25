@@ -89,7 +89,7 @@ test_200 requestContext = do
       liftIO $ resBody `shouldBe` toJSON expCtx
       liftIO $ hashOf resBody `shouldBe` computeContextValueHash resBody
       liftIO $ jsonKeys resBody `shouldBe` contextKeys
-      liftIO $ jsonField "metamodelVersion" resBody `shouldBe` String "19.0"
+      liftIO $ jsonField "metamodelVersion" resBody `shouldBe` String "19.1"
       liftIO $ jsonField "project" resBody `shouldNotBe` Null
       liftIO $ jsonField "knowledgeModelEditor" resBody `shouldBe` Null
       liftIO $ jsonField "document" resBody `shouldBe` Null
