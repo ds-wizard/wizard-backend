@@ -15,6 +15,9 @@ import Shared.Database.Migration.Development.KnowledgeModel.Data.Questions
 import Shared.Database.Migration.Development.KnowledgeModel.Data.References
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Tags
 import Shared.Model.KnowledgeModel.Event.KnowledgeModelEvent
+import Shared.Model.KnowledgeModel.Event.KnowledgeModelEventField
+import Shared.Model.KnowledgeModel.Event.Question.QuestionEvent
+import Shared.Model.KnowledgeModel.KnowledgeModelLenses
 import Shared.Service.KnowledgeModel.Compiler.Modifier.Answer ()
 import Shared.Service.KnowledgeModel.Compiler.Modifier.Chapter ()
 import Shared.Service.KnowledgeModel.Compiler.Modifier.Expert ()
@@ -218,6 +221,46 @@ modifierSpec =
                 let computed = editEntity event content question9'
                 -- THEN:
                 computed `shouldBe` expected
+        describe "Prefill" $ do
+          it "Sets the prefill" $
+            -- GIVEN: Inputs
+            do
+              let content = EditValueQuestionEvent' (e_km1_ch1_q1__content {prefill = ChangedValue (Just question15Prefill)})
+              -- AND: Expectations
+              let expected = setPrefill question1Edited' (Just question15Prefill)
+              -- WHEN:
+              let computed = editEntity e_km1_ch1_q1 content question1'
+              -- THEN:
+              computed `shouldBe` expected
+          it "Keeps the prefill when the question type changes" $
+            -- GIVEN: Inputs
+            do
+              let event = e_km1_ch1_q1_type
+              let (EditQuestionEvent' content) = event.content
+              -- AND: Expectations
+              let expected = setPrefill question1WithNewType' (Just question15Prefill)
+              -- WHEN:
+              let computed = editEntity event content (setPrefill question1' (Just question15Prefill))
+              -- THEN:
+              computed `shouldBe` expected
+          it "Drops the prefill when the question becomes an item select question" $
+            -- GIVEN: Inputs
+            do
+              let event = e_km1_ch3_q13
+              let (EditQuestionEvent' content) = event.content
+              -- WHEN:
+              let computed = editEntity event content (setPrefill question1' (Just question15Prefill))
+              -- THEN:
+              getPrefill computed `shouldBe` Nothing
+          it "Drops the prefill when the question becomes a file question" $
+            -- GIVEN: Inputs
+            do
+              let event = e_km1_ch3_q14
+              let (EditQuestionEvent' content) = event.content
+              -- WHEN:
+              let computed = editEntity event content (setPrefill question1' (Just question15Prefill))
+              -- THEN:
+              getPrefill computed `shouldBe` Nothing
       describe "updateIntegrationVariables" $ do
         describe "OptionsQuestion" $
           it "Do nothing with the question" $

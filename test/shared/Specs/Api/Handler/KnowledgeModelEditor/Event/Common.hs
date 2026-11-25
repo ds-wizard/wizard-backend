@@ -19,6 +19,7 @@ import Shared.Database.DAO.KnowledgeModel.KnowledgeModelMigrationDAO
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Chapters
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Editor.KnowledgeModelEditors
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Event.KnowledgeModelEvents
+import Shared.Database.Migration.Development.KnowledgeModel.Data.Event.KnowledgeModelPrefillEvents
 import Shared.Database.Migration.Development.KnowledgeModel.Data.KnowledgeModels
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Migration.KnowledgeModelMigrations
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Package.KnowledgeModelPackages
@@ -127,6 +128,60 @@ withoutUnchangedFields event =
     content -> eventChange (U.toString event.parentUuid) (U.toString event.entityUuid) content
   where
     isChanged value = value /= object ["changed" .= False]
+
+withoutContentField :: Key -> KnowledgeModelEvent -> KnowledgeModelEditorEventChangeDTO
+withoutContentField key event =
+  case toJSON event.content of
+    Object o -> eventChange (U.toString event.parentUuid) (U.toString event.entityUuid) (Object (KM.delete key o))
+    content -> eventChange (U.toString event.parentUuid) (U.toString event.entityUuid) content
+
+editQuestion1Prefill :: U.UUID -> KnowledgeModelEvent
+editQuestion1Prefill sourceUuid = editQuestion1 e_km1_ch1_q1__content {prefill = ChangedValue (Just (editablePrefillFrom sourceUuid))}
+
+editQuestion2Prefill :: U.UUID -> KnowledgeModelEvent
+editQuestion2Prefill sourceUuid =
+  e_km1_ch1_q2 {content = EditQuestionEvent' (EditOptionsQuestionEvent' e_km1_ch1_q2__content {prefill = ChangedValue (Just (editablePrefillFrom sourceUuid))})}
+
+editQuestion9Prefill :: U.UUID -> KnowledgeModelEvent
+editQuestion9Prefill sourceUuid =
+  e_km1_ch3_q9
+    { content =
+        EditQuestionEvent' . EditIntegrationQuestionEvent' $
+          e_km1_ch3_q9__content {requiredPhaseUuid = NothingChanged, prefill = ChangedValue (Just (editablePrefillFrom sourceUuid))}
+    }
+
+itemSourceEvents :: [KnowledgeModelEvent]
+itemSourceEvents = [a_km1_ch2_q4, a_km1_ch2_q4_it1_q5, a_km1_ch2_q4_it1_q7] ++ itemPrefillEvents
+
+outOfScopePrefillEvent :: KnowledgeModelEvent
+outOfScopePrefillEvent = (editQuestion1Prefill question15.uuid) {uuid = u' "2d7c4e8a-5b1f-4a3c-9e6d-0f8b7a6c5d43", createdAt = dt' 2019 1 1}
+
+addPrefilledFileQuestion :: KnowledgeModelEvent
+addPrefilledFileQuestion =
+  a_km1_ch3_q14
+    { parentUuid = chapter1.uuid
+    , content = AddQuestionEvent' (AddFileQuestionEvent' a_km1_ch3_q14__content {prefill = Just (editablePrefillFrom question15.uuid)})
+    }
+
+addPrefilledQuestion4 :: U.UUID -> KnowledgeModelEvent
+addPrefilledQuestion4 sourceUuid =
+  a_km1_ch2_q4 {parentUuid = chapter3.uuid, content = AddQuestionEvent' (AddListQuestionEvent' a_km1_ch2_q4__content {prefill = Just (editablePrefillFrom sourceUuid)})}
+
+addPrefilledQuestion6 :: U.UUID -> KnowledgeModelEvent
+addPrefilledQuestion6 sourceUuid =
+  a_km1_ch2_q4_it1_q6 {content = AddQuestionEvent' (AddOptionsQuestionEvent' a_km1_ch2_q4_it1_q6__content {prefill = Just (editablePrefillFrom sourceUuid)})}
+
+addPrefilledQuestion9 :: U.UUID -> KnowledgeModelEvent
+addPrefilledQuestion9 sourceUuid =
+  a_km1_ch3_q9 {content = AddQuestionEvent' (AddIntegrationQuestionEvent' a_km1_ch3_q9__content {prefill = Just (editablePrefillFrom sourceUuid)})}
+
+addPrefilledValueQuestion :: U.UUID -> KnowledgeModelEvent
+addPrefilledValueQuestion sourceUuid =
+  a_km1_ch1_q1
+    { parentUuid = chapter3.uuid
+    , entityUuid = newEntityUuid
+    , content = AddQuestionEvent' (AddValueQuestionEvent' a_km1_ch1_q1__content {prefill = Just (editablePrefillFrom sourceUuid)})
+    }
 
 symbolicNameEventChanges :: [KnowledgeModelEditorEventChangeDTO]
 symbolicNameEventChanges =

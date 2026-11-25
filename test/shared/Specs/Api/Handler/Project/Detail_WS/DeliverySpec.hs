@@ -169,7 +169,7 @@ test_ping requestContext = do
 setReplyEvent :: U.UUID -> String -> IO SetReplyEventChangeDTO
 setReplyEvent projectUuid value = do
   uuid <- generateUuid
-  return SetReplyEventChangeDTO {uuid = uuid, path = (sre_rQ1Updated projectUuid).path, value = StringReply value}
+  return SetReplyEventChangeDTO {uuid = uuid, path = (sre_rQ1Updated projectUuid).path, value = StringReply value, provenance = Nothing}
 
 write_SetReply :: Connection -> SetReplyEventChangeDTO -> IO ()
 write_SetReply connection replyDto = sendMessage connection (SetContent_ClientProjectMessageDTO (SetReplyEventChangeDTO' replyDto))

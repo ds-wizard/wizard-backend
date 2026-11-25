@@ -18,6 +18,7 @@ import qualified Specs.Service.KnowledgeModel.Metamodel.Migrator.Migration0016.M
 import qualified Specs.Service.KnowledgeModel.Metamodel.Migrator.Migration0017.MigrationSpec as M0017Spec
 import qualified Specs.Service.KnowledgeModel.Metamodel.Migrator.Migration0018.MigrationSpec as M0018Spec
 import qualified Specs.Service.KnowledgeModel.Metamodel.Migrator.Migration0019.MigrationSpec as M0019Spec
+import qualified Specs.Service.KnowledgeModel.Metamodel.Migrator.Migration0020.MigrationSpec as M0020Spec
 
 eventMigratorSpec :: Spec
 eventMigratorSpec = do
@@ -37,3 +38,4 @@ eventMigratorSpec = do
   describe "Migration #0017" M0017Spec.spec
   describe "Migration #0018" M0018Spec.spec
   describe "Migration #0019" M0019Spec.spec
+  describe "Migration #0020" M0020Spec.spec

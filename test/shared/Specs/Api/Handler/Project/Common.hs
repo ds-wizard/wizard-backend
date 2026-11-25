@@ -58,6 +58,10 @@ assertProjectReplyValuesInDB requestContext projectUuid expValues = do
   eProjectEvents <- runInContextIO (findProjectEventListsByProjectUuid projectUuid) requestContext
   liftIO $ fmap (fmap (.value) . (.replies) . compileProjectEvents) eProjectEvents `shouldBe` Right (expValues :: M.Map String ReplyValue)
 
+assertProjectReplyProvenanceInDB requestContext projectUuid path expProvenance = do
+  eProjectEvents <- runInContextIO (findProjectEventListsByProjectUuid projectUuid) requestContext
+  liftIO $ fmap (fmap (.provenance) . M.lookup path . (.replies) . compileProjectEvents) eProjectEvents `shouldBe` Right (Just (expProvenance :: Maybe ProjectEventProvenance))
+
 assertAbsenceOfProjectInDB requestContext project = do
   eProject <- runInContextIO (findProjectByUuid project.uuid) requestContext
   liftIO $ isLeft eProject `shouldBe` True

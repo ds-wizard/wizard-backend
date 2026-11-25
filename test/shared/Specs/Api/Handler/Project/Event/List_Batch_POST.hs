@@ -2,8 +2,10 @@ module Specs.Api.Handler.Project.Event.List_Batch_POST (
   list_batch_POST,
 ) where
 
-import Data.Aeson (encode)
+import Data.Aeson (Value (..), encode, object, toJSON, (.=))
+import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString.Char8 as BS
+import qualified Data.ByteString.Lazy.Char8 as BSL
 import Data.Foldable (traverse_)
 import qualified Data.Map.Strict as M
 import qualified Data.UUID as U
@@ -15,18 +17,21 @@ import Test.Hspec.Wai.Matcher
 
 import Shared.Api.Resource.Error.ErrorJM ()
 import Shared.Api.Resource.Project.Event.ProjectEventChangeDTO
+import Shared.Api.Resource.Project.Event.ProjectEventChangeJM ()
 import Shared.Api.Resource.Project.Event.ProjectEventDTO
 import Shared.Api.Resource.Project.Event.ProjectEventJM ()
 import Shared.Api.Resource.Project.ProjectContentChangeDTO
 import Shared.Api.Resource.Project.ProjectContentChangeJM ()
 import Shared.Database.DAO.Package.KnowledgeModelPackageEventDAO
 import Shared.Database.DAO.Project.ProjectCommentThreadDAO
+import Shared.Database.DAO.Project.ProjectDAO
 import Shared.Database.DAO.Project.ProjectEventDAO
 import Shared.Database.DAO.Project.ProjectFileDAO
 import qualified Shared.Database.Migration.Development.DocumentTemplate.DocumentTemplateMigration as TML
 import Shared.Database.Migration.Development.KnowledgeModel.Data.AnswersAndFollowUpQuestions
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Chapters
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Choices
+import Shared.Database.Migration.Development.KnowledgeModel.Data.Integrations
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Package.KnowledgeModelPackages
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Questions
 import Shared.Database.Migration.Development.Project.Data.ProjectComments
@@ -90,9 +95,32 @@ reqBody = encode reqDto
 -- ----------------------------------------------------
 -- ----------------------------------------------------
 test_201 requestContext = do
-  create_test_201 requestContext
+  create_test_201 "HTTP 201 CREATED" requestContext reqBody
+  create_test_201 "HTTP 201 CREATED without the provenance keys" requestContext (encodeWithoutProvenance batchEvents)
+  create_test_201_provenance requestContext
+  create_test_201_provenance_dropped requestContext
   create_test_201_delete_item requestContext
   create_test_201_delete_nested_item requestContext
+  create_test_201_locked
+    "HTTP 201 CREATED if locked questions carry the provenance of their source"
+    requestContext
+    project1
+    [ SetReplyEventChangeDTO' (srche_rQ1 {provenance = Just chapterSourceProvenance} :: SetReplyEventChangeDTO)
+    , ClearReplyEventChangeDTO' (crche_rQ9 {path = fst unused_rQ2_aYes_fuQ1_aYes_fuq2, provenance = Just chapterSourceProvenance} :: ClearReplyEventChangeDTO)
+    , SetReplyEventChangeDTO' (srche_rQ9 {path = fst rQ4_it1_q5_it1_question7, value = StringReply "Albert Einstein", provenance = Just itemSourceProvenance} :: SetReplyEventChangeDTO)
+    , SetReplyEventChangeDTO' (srche_rQ4_it3_q6 {path = fst rQ4_it1_q6, provenance = Just listSourceProvenance} :: SetReplyEventChangeDTO)
+    , DeleteItemEventChangeDTO' (diche_rQ4_it1 {provenance = Just listSourceProvenance} :: DeleteItemEventChangeDTO)
+    ]
+  create_test_201_locked
+    "HTTP 201 CREATED if the source of a locked question is filtered out by the question tags"
+    requestContext
+    project1WithoutChapterSource
+    [SetReplyEventChangeDTO' srche_rQ1]
+  create_test_201_locked
+    "HTTP 201 CREATED with labels on a locked question"
+    requestContext
+    project1
+    [SetLabelsEventChangeDTO' (slblche_rQ2 {path = fst rQ1} :: SetLabelsEventChangeDTO)]
   create_test_201_value "HTTP 201 CREATED with a number" requestContext NumberQuestionValueType [MinNumberQuestionValidation 1, MaxNumberQuestionValidation 5] "3.14"
   create_test_201_value "HTTP 201 CREATED with a date" requestContext DateQuestionValueType [FromDateQuestionValidation "2018-01-01", ToDateQuestionValidation "2018-12-31"] "2018-06-01"
   create_test_201_value "HTTP 201 CREATED with a date time" requestContext DateTimeQuestionValueType [FromDateTimeQuestionValidation "2018-01-21T10:00"] "2018-01-21T10:30"
@@ -106,8 +134,8 @@ test_201 requestContext = do
   create_test_201_value "HTTP 201 CREATED with a DOI" requestContext StringQuestionValueType [DoiQuestionValidation] "10.1000/xyz123"
   create_test_201_value "HTTP 201 CREATED with an ORCID" requestContext StringQuestionValueType [OrcidQuestionValidation] "https://orcid.org/0000-0002-1825-009X"
 
-create_test_201 requestContext =
-  it "HTTP 201 CREATED" $
+create_test_201 title requestContext reqBody =
+  it title $
     -- GIVEN: Prepare expectation
     do
       let expStatus = 201
@@ -124,6 +152,49 @@ create_test_201 requestContext =
       -- AND: Compare state in DB with expectation
       eEventsFromDb <- runInContextIO (findProjectEventsByProjectUuid project1.uuid) requestContext
       liftIO $ fmap (fmap toEventChangeDTO) eEventsFromDb `shouldBe` Right (fmap toEventChangeDTO project1Events ++ batchEvents)
+
+create_test_201_provenance requestContext =
+  it "HTTP 201 CREATED with a provenance" $
+    -- GIVEN: Prepare request
+    do
+      let event = SetReplyEventChangeDTO' srche_rQ1Prefilled
+      let reqBody = encode (ProjectContentChangeDTO {events = [event]})
+      -- AND: Prepare expectation
+      let expStatus = 201
+      let expHeaders = resCtHeaderPlain : resCorsHeadersPlain
+      let expDto = [toEventDTO' event (Just userAlbertSuggestion) (dt' 2018 1 21)]
+      let expType (a :: [ProjectEventDTO]) = a
+      -- AND: Run migrations
+      runProjectMigrations requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders reqBody
+      -- THEN: Compare response with expectation
+      assertListResponseWithoutFields expStatus expHeaders expDto expType response ["createdAt"]
+      -- AND: Compare state in DB with expectation
+      eEventsFromDb <- runInContextIO (findProjectEventsByProjectUuid project1.uuid) requestContext
+      liftIO $ fmap (fmap toEventChangeDTO) eEventsFromDb `shouldBe` Right (fmap toEventChangeDTO project1Events ++ [event])
+      assertProjectReplyProvenanceInDB requestContext project1.uuid (fst rQ1Prefilled) (Just rQ9Provenance)
+
+create_test_201_provenance_dropped requestContext =
+  it "HTTP 201 CREATED with a reply set by hand after a prefilled one" $
+    -- GIVEN: Prepare request
+    do
+      let events = [SetReplyEventChangeDTO' srche_rQ1Prefilled, SetReplyEventChangeDTO' srche_rQ1]
+      let reqBody = encode (ProjectContentChangeDTO {events = events})
+      -- AND: Prepare expectation
+      let expStatus = 201
+      let expHeaders = resCtHeaderPlain : resCorsHeadersPlain
+      let expDto = fmap (\event -> toEventDTO' event (Just userAlbertSuggestion) (dt' 2018 1 21)) events
+      let expType (a :: [ProjectEventDTO]) = a
+      -- AND: Run migrations
+      runProjectMigrations requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders reqBody
+      -- THEN: Compare response with expectation
+      assertListResponseWithoutFields expStatus expHeaders expDto expType response ["createdAt"]
+      -- AND: Compare state in DB with expectation
+      assertProjectReplyValuesInDB requestContext project1.uuid (M.insert (fst rQ1) srche_rQ1.value (fmap (.value) fReplies))
+      assertProjectReplyProvenanceInDB requestContext project1.uuid (fst rQ1) Nothing
 
 create_test_201_delete_item requestContext =
   it "HTTP 201 CREATED with a deleted item" $
@@ -168,6 +239,28 @@ create_test_201_delete_nested_item requestContext =
       eEventsFromDb <- runInContextIO (findProjectEventsByProjectUuid project1.uuid) requestContext
       liftIO $ fmap (fmap toEventChangeDTO) eEventsFromDb `shouldBe` Right (fmap toEventChangeDTO project1Events ++ [event])
       assertProjectReplyValuesInDB requestContext project1.uuid (fmap (.value) fRepliesWithDeletedNestedItem)
+
+create_test_201_locked title requestContext project events =
+  it title $
+    -- GIVEN: Prepare request
+    do
+      let reqBody = encode (ProjectContentChangeDTO {events = events})
+      -- AND: Prepare expectation
+      let expStatus = 201
+      let expHeaders = resCtHeaderPlain : resCorsHeadersPlain
+      let expDto = fmap (\event -> toEventDTO' event (Just userAlbertSuggestion) (dt' 2018 1 21)) events
+      let expType (a :: [ProjectEventDTO]) = a
+      -- AND: Run migrations
+      runProjectMigrations requestContext
+      runInContextIO (traverse_ insertPackageEvent germanyKmPackagePrefillEvents) requestContext
+      runInContextIO (updateProjectByUuid project) requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders reqBody
+      -- THEN: Compare response with expectation
+      assertListResponseWithoutFields expStatus expHeaders expDto expType response ["createdAt"]
+      -- AND: Compare state in DB with expectation
+      eEventsFromDb <- runInContextIO (findProjectEventsByProjectUuid project1.uuid) requestContext
+      liftIO $ fmap (fmap toEventChangeDTO) eEventsFromDb `shouldBe` Right (fmap toEventChangeDTO project1Events ++ events)
 
 create_test_201_value title requestContext valueType validations value =
   it title $
@@ -266,6 +359,47 @@ test_400 requestContext = do
     requestContext
     [SetReplyEventChangeDTO' srche_rQ14]
     [("events[0].value", _ERROR_VALIDATION__PROJECT_EVENT_FILE_ABSENCE projectFile.uuid)]
+  create_test_400_locked
+    "HTTP 400 BAD REQUEST if a locked question is set by hand"
+    requestContext
+    [SetReplyEventChangeDTO' srche_rQ1]
+    [("events[0].path", _ERROR_VALIDATION__PROJECT_EVENT_LOCKED_QUESTION chapterSourceQuestionPath)]
+  create_test_400_locked
+    "HTTP 400 BAD REQUEST if a locked question is cleared by hand"
+    requestContext
+    [ClearReplyEventChangeDTO' (crche_rQ9 {path = fst rQ1} :: ClearReplyEventChangeDTO)]
+    [("events[0].path", _ERROR_VALIDATION__PROJECT_EVENT_LOCKED_QUESTION chapterSourceQuestionPath)]
+  create_test_400_locked
+    "HTTP 400 BAD REQUEST if an item of a locked list is deleted by hand"
+    requestContext
+    [DeleteItemEventChangeDTO' diche_rQ4_it1]
+    [("events[0].path", _ERROR_VALIDATION__PROJECT_EVENT_LOCKED_QUESTION listSourceQuestionPath)]
+  create_test_400_locked
+    "HTTP 400 BAD REQUEST if locked follow-ups and item questions are set by hand"
+    requestContext
+    [ SetReplyEventChangeDTO' (srche_rQ2_aYes_fuQ1 {path = fst unused_rQ2_aYes_fuQ1_aYes_fuq2, value = (snd unused_rQ2_aYes_fuQ1_aYes_fuq2).value} :: SetReplyEventChangeDTO)
+    , SetReplyEventChangeDTO' (srche_rQ4_it3_q6 {path = fst rQ4_it1_q6} :: SetReplyEventChangeDTO)
+    , SetReplyEventChangeDTO' (srche_rQ9 {path = fst rQ4_it1_q5_it1_question7, value = StringReply "Albert Einstein"} :: SetReplyEventChangeDTO)
+    ]
+    [ ("events[0].path", _ERROR_VALIDATION__PROJECT_EVENT_LOCKED_QUESTION chapterSourceQuestionPath)
+    , ("events[1].path", _ERROR_VALIDATION__PROJECT_EVENT_LOCKED_QUESTION listSourceQuestionPath)
+    , ("events[2].path", _ERROR_VALIDATION__PROJECT_EVENT_LOCKED_QUESTION itemSourceQuestionPath)
+    ]
+  create_test_400_locked
+    "HTTP 400 BAD REQUEST if a locked question carries the provenance of another source"
+    requestContext
+    [SetReplyEventChangeDTO' (srche_rQ1 {provenance = Just listSourceProvenance} :: SetReplyEventChangeDTO)]
+    [("events[0].path", _ERROR_VALIDATION__PROJECT_EVENT_LOCKED_QUESTION chapterSourceQuestionPath)]
+  create_test_400_locked
+    "HTTP 400 BAD REQUEST if the provenance source isn't an integration question"
+    requestContext
+    [SetReplyEventChangeDTO' (srche_rQ2 {provenance = Just (chapterSourceProvenance {sourcePath = fst rQ1} :: ProjectEventProvenance)} :: SetReplyEventChangeDTO)]
+    [("events[0].provenance", _ERROR_VALIDATION__PROJECT_EVENT_PROVENANCE_SOURCE (fst rQ1) repositoryApi.uuid)]
+  create_test_400_locked
+    "HTTP 400 BAD REQUEST if the provenance source uses another integration"
+    requestContext
+    [SetPhaseEventChangeDTO' (sphsche_2 {provenance = Just (chapterSourceProvenance {integrationUuid = orcidPluginIntegration.uuid} :: ProjectEventProvenance)} :: SetPhaseEventChangeDTO)]
+    [("events[0].provenance", _ERROR_VALIDATION__PROJECT_EVENT_PROVENANCE_SOURCE chapterSourceQuestionPath orcidPluginIntegration.uuid)]
   create_test_400_value "HTTP 400 BAD REQUEST if a number isn't valid" requestContext NumberQuestionValueType [] "3,14" (valueTypeError NumberQuestionValueType)
   create_test_400_value "HTTP 400 BAD REQUEST if a date isn't valid" requestContext DateQuestionValueType [] "21.1.2018" (valueTypeError DateQuestionValueType)
   create_test_400_value "HTTP 400 BAD REQUEST if a date time isn't valid" requestContext DateTimeQuestionValueType [] "yesterday" (valueTypeError DateTimeQuestionValueType)
@@ -323,6 +457,28 @@ create_test_400 title requestContext events expErrors =
       let expBody = encode expDto
       -- AND: Run migrations
       runProjectMigrations requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders reqBody
+      -- THEN: Compare response with expectation
+      let responseMatcher =
+            ResponseMatcher {matchHeaders = expHeaders, matchStatus = expStatus, matchBody = bodyEquals expBody}
+      response `shouldRespondWith` responseMatcher
+      -- AND: Compare state in DB with expectation
+      assertExistenceOfProjectContentInDB requestContext project1.uuid project1Events
+
+create_test_400_locked title requestContext events expErrors =
+  it title $
+    -- GIVEN: Prepare request
+    do
+      let reqBody = encode (ProjectContentChangeDTO {events = events})
+      -- AND: Prepare expectation
+      let expStatus = 400
+      let expHeaders = resCtHeader : resCorsHeaders
+      let expDto = ValidationError [] (M.fromList (fmap (fmap (: [])) expErrors))
+      let expBody = encode expDto
+      -- AND: Run migrations
+      runProjectMigrations requestContext
+      runInContextIO (traverse_ insertPackageEvent germanyKmPackagePrefillEvents) requestContext
       -- WHEN: Call API
       response <- request reqMethod reqUrl reqHeaders reqBody
       -- THEN: Compare response with expectation
@@ -437,6 +593,12 @@ newThreadCommentUuid1 = u' "4d2e0f3b-7c8a-4b9f-8e1d-6f5a4b3c2d1e"
 
 newThreadCommentUuid2 :: U.UUID
 newThreadCommentUuid2 = u' "5e3f1a4c-8d9b-4caf-9f2e-7a6b5c4d3e2f"
+
+encodeWithoutProvenance :: [ProjectEventChangeDTO] -> BSL.ByteString
+encodeWithoutProvenance events = encode (object ["events" .= fmap (withoutProvenance . toJSON) events])
+  where
+    withoutProvenance (Object o) = Object (KM.delete "provenance" o)
+    withoutProvenance value = value
 
 runProjectMigrations requestContext = do
   runInContextIO U.runMigration requestContext

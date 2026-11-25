@@ -22,6 +22,7 @@ import qualified Shared.Database.Migration.Development.DocumentTemplate.Document
 import Shared.Database.Migration.Development.Project.Data.ProjectEvents
 import Shared.Database.Migration.Development.Project.Data.Projects
 import qualified Shared.Database.Migration.Development.Project.ProjectMigration as PRJ
+import Shared.Database.Migration.Development.User.Data.WizardUsers
 import qualified Shared.Database.Migration.Development.User.UserMigration as U
 import Shared.Localization.Messages.Public
 import Shared.Localization.Messages.User.Public
@@ -29,6 +30,7 @@ import Shared.Model.Common.Page
 import Shared.Model.Common.PageMetadata
 import Shared.Model.Error.Error
 import Shared.Model.Project.Project
+import Shared.Service.Project.Event.ProjectEventMapper
 import WizardServer.Model.Context.RequestContext
 
 import SharedTest.Specs.Api.Common
@@ -78,6 +80,7 @@ test_200 requestContext = do
   create_test_200 "HTTP 200 OK (Anonymous, VisibleView, Sharing)" requestContext project7 project7Events []
   create_test_200 "HTTP 200 OK (Non-Owner, VisibleEdit)" requestContext project3 project3Events [reqNonAdminAuthHeader]
   create_test_200 "HTTP 200 OK (Anonymous, Public, Sharing)" requestContext project10 project10Events []
+  create_test_200 "HTTP 200 OK with a provenance" requestContext project1 (project1Events ++ [sre_rQ1Prefilled' project1Uuid]) [reqAuthHeader]
 
 create_test_200 title requestContext project projectEvents authHeader =
   it title $
@@ -88,7 +91,7 @@ create_test_200 title requestContext project projectEvents authHeader =
       -- AND: Prepare expectation
       let expStatus = 200
       let expHeaders = resCtHeader : resCorsHeaders
-      let expDto = Page "projectEvents" (PageMetadata 20 15 1 0) (fEventsDto project.uuid)
+      let expDto = Page "projectEvents" (PageMetadata 20 (length projectEvents) 1 0) (fmap (\event -> toEventDTO event (Just userAlbert)) projectEvents)
       let expBody = encode expDto
       -- AND: Run migrations
       runInContextIO U.runMigration requestContext

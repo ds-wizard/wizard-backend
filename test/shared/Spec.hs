@@ -126,6 +126,10 @@ import Specs.Service.Project.Event.ProjectEventServiceSpec
 import qualified Specs.Service.Project.Migration.Migrator.ChangeQTypeSanitizerSpec as PRJ_ChangeQTypeSanitizer
 import qualified Specs.Service.Project.Migration.Migrator.MoveSanitizerSpec as PRJ_MoveSanitizerSpec
 import qualified Specs.Service.Project.Migration.Migrator.SanitizerSpec as PRJ_SanitizerSpec
+import Specs.Service.Project.Prefill.PrefillInterpreterSpec
+import Specs.Service.Project.Prefill.PrefillRendererSpec
+import Specs.Service.Project.Prefill.PrefillScopeSpec
+import Specs.Service.Project.Prefill.ProjectPrefillMapperSpec
 import Specs.Service.Project.ProjectAclSpec
 import Specs.Service.Project.ProjectServiceSpec
 import Specs.Service.Project.ProjectValidationSpec
@@ -274,6 +278,11 @@ main =
                 describe "Event" $ do
                   projectCompilerServiceSpec
                   projectEventServiceSpec
+                describe "Prefill" $ do
+                  prefillInterpreterSpec
+                  prefillRendererSpec
+                  prefillScopeSpec
+                  projectPrefillMapperSpec
                 projectValidationSpec
               describe "Locale" registryLocaleMapperSpec
               describe "Report" reportGeneratorSpec

@@ -16,10 +16,13 @@ import Shared.Api.Resource.Project.ProjectDTO
 import Shared.Constant.Tenant
 import Shared.Constant.Workspace
 import Shared.Database.DAO.Project.ProjectDAO
+import Shared.Database.DAO.Project.ProjectEventDAO
 import Shared.Database.DAO.Settings.SettingsProjectsDAO
 import Shared.Database.DAO.User.UserDAO
 import Shared.Database.DAO.Workspace.WorkspaceMembershipDAO
 import qualified Shared.Database.Migration.Development.DocumentTemplate.DocumentTemplateMigration as TML_Migration
+import Shared.Database.Migration.Development.Project.Data.ProjectEvents
+import Shared.Database.Migration.Development.Project.Data.ProjectReplies
 import Shared.Database.Migration.Development.Project.Data.Projects
 import qualified Shared.Database.Migration.Development.Project.ProjectMigration as PRJ_Migration
 import Shared.Database.Migration.Development.Settings.Data.Settings
@@ -46,6 +49,7 @@ list_POST_fromTemplate requestContext =
   describe "POST /api/projects/from-template" $ do
     test_201 requestContext
     test_201_not_member requestContext
+    test_201_provenance requestContext
     test_400 requestContext
     test_403 requestContext
 
@@ -113,6 +117,24 @@ test_201_not_member requestContext =
     projectInDB <- getOneFromDB (findProjectByUuid resBody.uuid) requestContext
     runInContextIO U_Migration.runMigration requestContext
     liftIO $ projectInDB.permissions `shouldBe` []
+
+test_201_provenance requestContext =
+  it "HTTP 201 CREATED with a provenance" $ do
+    -- GIVEN: Prepare request
+    let reqHeaders = reqHeadersT [reqAuthHeader]
+    let reqBody = reqBodyT project1.uuid project11.name
+    -- AND: Run migrations
+    runInContextIO U_Migration.runMigration requestContext
+    runInContextIO TML_Migration.runMigration requestContext
+    runInContextIO PRJ_Migration.runMigration requestContext
+    runInContextIO (insertProjectEvent (sre_rQ1Prefilled' project1.uuid)) requestContext
+    -- WHEN: Call API
+    response <- request reqMethod reqUrl reqHeaders reqBody
+    -- THEN: Compare response with expectation
+    let (status, _, resBody) = destructResponse response :: (Int, ResponseHeaders, ProjectDTO)
+    assertResStatus status 201
+    -- AND: Find a result in DB
+    assertProjectReplyProvenanceInDB requestContext resBody.uuid (fst rQ1Prefilled) (Just rQ9Provenance)
 
 -- ----------------------------------------------------
 -- ----------------------------------------------------

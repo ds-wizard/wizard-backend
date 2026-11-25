@@ -3,6 +3,7 @@ module Specs.Service.Mcp.Tool.ProjectTools.SetProjectReplies (
 ) where
 
 import Data.Aeson
+import Data.Foldable (traverse_)
 import qualified Data.Map.Strict as M
 import Network.HTTP.Types
 import Network.Wai (Application)
@@ -10,7 +11,9 @@ import Test.Hspec
 import Test.Hspec.Wai hiding (shouldRespondWith)
 
 import Shared.Api.Resource.Project.ProjectReplyJM ()
+import Shared.Database.DAO.Package.KnowledgeModelPackageEventDAO
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Chapters
+import Shared.Database.Migration.Development.KnowledgeModel.Data.Package.KnowledgeModelPackages
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Questions
 import Shared.Database.Migration.Development.Project.Data.ProjectReplies
 import Shared.Database.Migration.Development.Project.Data.Projects
@@ -26,6 +29,7 @@ import WizardServer.Model.Context.RequestContext
 
 import Specs.Api.Handler.Common
 import Specs.Api.Handler.Mcp.Common
+import Specs.Common
 import Specs.Service.Mcp.Tool.ProjectTools.Common
 
 -- ------------------------------------------------------------------------
@@ -167,6 +171,25 @@ test_200 requestContext = do
       let responseMatcher =
             ResponseMatcher {matchHeaders = expHeaders, matchStatus = expStatus, matchBody = bodyEqualsJson expDto}
       response `shouldRespondWith` responseMatcher
+  it "HTTP 200 OK if a question is locked to its prefill source (tool error, nothing stored)" $
+    -- GIVEN: Prepare request
+    do
+      let reqBody = toolCallBody "set_project_replies" (projectArguments ["replies" .= M.fromList [(fst rQ1, StringReply "https://orcid.org/0000-0002-1825-009X")]])
+      -- AND: Prepare expectation
+      let expStatus = 200
+      let expHeaders = resCtHeader : resCorsHeaders
+      let expDto = toolErrorResult ("replies[" ++ show (fst rQ1) ++ "].path: " ++ localeMessage (_ERROR_VALIDATION__PROJECT_EVENT_LOCKED_QUESTION chapterSourceQuestionPath))
+      -- AND: Run migrations
+      runProjectMigrations requestContext
+      runInContextIO (traverse_ insertPackageEvent germanyKmPackagePrefillEvents) requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders reqBody
+      -- THEN: Compare response with expectation
+      let responseMatcher =
+            ResponseMatcher {matchHeaders = expHeaders, matchStatus = expStatus, matchBody = bodyEqualsJson expDto}
+      response `shouldRespondWith` responseMatcher
+      -- AND: Compare state in DB with expectation
+      assertProjectRepliesInDB requestContext (fmap (.value) project1Ctn.replies)
   createToolNoPermissionTest requestContext reqBody _MCP_WRITE_ROLE_PERMISSION
 
 -- ----------------------------------------------------

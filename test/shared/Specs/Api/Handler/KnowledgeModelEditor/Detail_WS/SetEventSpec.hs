@@ -174,16 +174,25 @@ test200_resend requestContext = do
 -- ----------------------------------------------------
 -- ----------------------------------------------------
 -- ----------------------------------------------------
-test400 requestContext =
-  it "WS 400 BAD REQUEST if the event is structurally invalid, naming the rejected event" $
+test400 requestContext = do
+  create_test_400
+    "WS 400 BAD REQUEST if the event is structurally invalid, naming the rejected event"
+    requestContext
+    (a_km1_ch2_q4 {parentUuid = nonExistingUuid})
+    ("parentUuid", _ERROR_VALIDATION__KM_EVENT_ENTITY_ABSENCE (U.toString nonExistingUuid) "chapter, list question or answer")
+  create_test_400
+    "WS 400 BAD REQUEST if an item select or file question is prefilled"
+    requestContext
+    addPrefilledFileQuestion
+    ("content.prefill", _ERROR_VALIDATION__KM_EVENT_PREFILL_UNSUPPORTED_TARGET)
+
+create_test_400 title requestContext event (field, fieldError) =
+  it title $
     -- GIVEN: Prepare request
     do
-      let reqDto = toWebsocketEvent (a_km1_ch2_q4 {parentUuid = nonExistingUuid})
+      let reqDto = toWebsocketEvent event
       -- AND: Prepare expectation
-      let expError =
-            ValidationError
-              [_ERROR_VALIDATION__KM_EVENT_REJECTED (U.toString a_km1_ch2_q4.uuid)]
-              (M.singleton "parentUuid" [_ERROR_VALIDATION__KM_EVENT_ENTITY_ABSENCE (U.toString nonExistingUuid) "chapter, list question or answer"])
+      let expError = ValidationError [_ERROR_VALIDATION__KM_EVENT_REJECTED (U.toString event.uuid)] (M.singleton field [fieldError])
       -- AND: Prepare database
       let editor = amsterdamKnowledgeModelEditor
       insertKnowledgeModelEditorAndUsers requestContext editor

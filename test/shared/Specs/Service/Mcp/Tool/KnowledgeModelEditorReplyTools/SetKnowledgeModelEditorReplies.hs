@@ -3,6 +3,7 @@ module Specs.Service.Mcp.Tool.KnowledgeModelEditorReplyTools.SetKnowledgeModelEd
 ) where
 
 import Data.Aeson
+import Data.Foldable (traverse_)
 import qualified Data.Map.Strict as M
 import Network.HTTP.Types
 import Network.Wai (Application)
@@ -10,8 +11,10 @@ import Test.Hspec
 import Test.Hspec.Wai hiding (shouldRespondWith)
 
 import Shared.Api.Resource.Project.ProjectReplyJM ()
+import Shared.Database.DAO.KnowledgeModel.KnowledgeModelEditorEventDAO
 import Shared.Database.Migration.Development.KnowledgeModel.Data.AnswersAndFollowUpQuestions
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Chapters
+import Shared.Database.Migration.Development.KnowledgeModel.Data.Editor.KnowledgeModelEditorPrefills
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Editor.KnowledgeModelEditors
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Questions
 import qualified Shared.Database.Migration.Development.KnowledgeModel.KnowledgeModelEditorMigration as KnowledgeModelEditor
@@ -144,6 +147,23 @@ test_200 requestContext = do
       let responseMatcher =
             ResponseMatcher {matchHeaders = expHeaders, matchStatus = expStatus, matchBody = bodyEqualsJson expDto}
       response `shouldRespondWith` responseMatcher
+  it "HTTP 200 OK if a question is locked to its prefill source (editor replies are not locked)" $
+    -- GIVEN: Prepare expectation
+    do
+      let expStatus = 200
+      let expHeaders = resCtHeader : resCorsHeaders
+      let expDto = toolResult (object ["set" .= M.keys reqReplies, "cleared" .= ([] :: [String])])
+      -- AND: Run migrations
+      runInContextIO KnowledgeModelEditor.runMigration requestContext
+      runInContextIO (traverse_ insertKnowledgeModelEvent amsterdamKnowledgeModelEditorPrefillEvents) requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders reqBody
+      -- THEN: Compare response with expectation
+      let responseMatcher =
+            ResponseMatcher {matchHeaders = expHeaders, matchStatus = expStatus, matchBody = bodyEqualsJson expDto}
+      response `shouldRespondWith` responseMatcher
+      -- AND: Compare state in DB with expectation
+      assertKnowledgeModelEditorRepliesInDB requestContext amsterdamKnowledgeModelEditor.uuid reqReplies
   createToolNoPermissionTest requestContext reqBody _MCP_WRITE_ROLE_PERMISSION
 
 reqReplies :: M.Map String ReplyValue

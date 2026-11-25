@@ -2,6 +2,7 @@ module Specs.Service.Project.Cache.ProjectCacheServiceSpec where
 
 import Data.Foldable (traverse_)
 import Data.IORef (readIORef)
+import qualified Data.Map.Strict as M
 import Data.Maybe (isJust)
 import Test.Hspec
 
@@ -19,12 +20,14 @@ import qualified Shared.Database.Migration.Development.DocumentTemplate.Document
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Package.KnowledgeModelPackages
 import qualified Shared.Database.Migration.Development.KnowledgeModel.KnowledgeModelPackageMigration as KM_PKG_Migration
 import Shared.Database.Migration.Development.Project.Data.ProjectEvents
+import Shared.Database.Migration.Development.Project.Data.ProjectReplies
 import Shared.Database.Migration.Development.Project.Data.ProjectVersions
 import Shared.Database.Migration.Development.Project.Data.Projects
 import qualified Shared.Database.Migration.Development.Project.ProjectMigration as PRJ_Migration
 import Shared.Model.KnowledgeModel.Package.KnowledgeModelPackage
 import Shared.Model.Project.Cache.ProjectCache
 import Shared.Model.Project.Project
+import Shared.Model.Project.ProjectReply
 import Shared.Model.Project.Version.ProjectVersion
 import Shared.Model.Project.Version.ProjectVersionList
 import Shared.Model.Sentry.SentryEvent
@@ -58,6 +61,18 @@ projectCacheServiceSpec requestContext =
         cache.versions `shouldBe` versions
         (Right mKmCache) <- runInContext (findKnowledgeModelCacheByUuid' project1.knowledgeModelPackageUuid project1.selectedQuestionTagUuids defaultTenantUuid) requestContext
         isJust mKmCache `shouldBe` True
+
+    it "refreshProjectCaches caches the provenance of a prefilled reply" $
+      -- GIVEN:
+      do
+        runInContextIO TML_Migration.runMigration requestContext
+        runInContextIO PRJ_Migration.runMigration requestContext
+        runInContextIO (insertProjectEvent (sre_rQ1Prefilled' project1Uuid)) requestContext
+        -- WHEN:
+        (Right []) <- runInContext refreshProjectCaches requestContext
+        -- THEN:
+        (Right (Just cache)) <- runInContext (findProjectCacheByProjectUuid' project1Uuid) requestContext
+        fmap (.provenance) (M.lookup (fst rQ1Prefilled) cache.questionnaire.replies) `shouldBe` Just (Just rQ9Provenance)
 
     it "refreshProjectCaches keeps no large payload in the breadcrumbs" $
       -- GIVEN:

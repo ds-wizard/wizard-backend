@@ -104,6 +104,49 @@ test_200 requestContext = do
       -- AND: Find a result in DB
       assertProjectReplyValuesInDB requestContext project1.uuid expValues
 
+  it "HTTP 200 OK with a provenance" $
+    -- GIVEN: Prepare request
+    do
+      let reqDto = ProjectContentChangeDTO {events = [SetReplyEventChangeDTO' srche_rQ1Prefilled]}
+      -- AND: Prepare expectation
+      let expStatus = 200
+      let expHeaders = resCtHeaderPlain : resCorsHeadersPlain
+      -- AND: Run migrations
+      runInContextIO TML.runMigration requestContext
+      runInContextIO PRJ.runMigration requestContext
+      runInContextIO (traverse_ insertPackageEvent germanyKmPackageEvents) requestContext
+      -- WHEN: Call API
+      response <- request reqMethod (reqUrlT project1.uuid) (reqHeadersT [reqAuthHeader]) (encode reqDto)
+      -- THEN: Compare response with expectation
+      let (status, headers, resBody) = destructResponse response :: (Int, ResponseHeaders, ProjectContentChangeDTO)
+      assertResStatus status expStatus
+      assertResHeaders headers expHeaders
+      compareProjectDtos resBody reqDto
+      -- AND: Find a result in DB
+      assertProjectReplyProvenanceInDB requestContext project1.uuid (fst rQ1Prefilled) (Just rQ9Provenance)
+
+  it "HTTP 200 OK if a locked question carries the provenance of its source" $
+    -- GIVEN: Prepare request
+    do
+      let reqDto = ProjectContentChangeDTO {events = [SetReplyEventChangeDTO' (srche_rQ1 {provenance = Just chapterSourceProvenance} :: SetReplyEventChangeDTO)]}
+      -- AND: Prepare expectation
+      let expStatus = 200
+      let expHeaders = resCtHeaderPlain : resCorsHeadersPlain
+      -- AND: Run migrations
+      runInContextIO TML.runMigration requestContext
+      runInContextIO PRJ.runMigration requestContext
+      runInContextIO (traverse_ insertPackageEvent germanyKmPackageEvents) requestContext
+      runInContextIO (traverse_ insertPackageEvent germanyKmPackagePrefillEvents) requestContext
+      -- WHEN: Call API
+      response <- request reqMethod (reqUrlT project1.uuid) (reqHeadersT [reqAuthHeader]) (encode reqDto)
+      -- THEN: Compare response with expectation
+      let (status, headers, resBody) = destructResponse response :: (Int, ResponseHeaders, ProjectContentChangeDTO)
+      assertResStatus status expStatus
+      assertResHeaders headers expHeaders
+      compareProjectDtos resBody reqDto
+      -- AND: Find a result in DB
+      assertProjectReplyProvenanceInDB requestContext project1.uuid (fst rQ1) (Just chapterSourceProvenance)
+
 create_test_200 title requestContext project projectEventsEdited authHeader =
   it title $
     -- GIVEN: Prepare request
@@ -156,6 +199,30 @@ test_400 requestContext = do
       runInContextIO TML.runMigration requestContext
       runInContextIO PRJ.runMigration requestContext
       runInContextIO (traverse_ insertPackageEvent germanyKmPackageEvents) requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders reqBody
+      -- THEN: Compare response with expectation
+      let responseMatcher =
+            ResponseMatcher {matchHeaders = expHeaders, matchStatus = expStatus, matchBody = bodyEquals expBody}
+      response `shouldRespondWith` responseMatcher
+      -- AND: Compare state in DB with expectation
+      assertExistenceOfProjectContentInDB requestContext project1.uuid project1Events
+  it "HTTP 400 BAD REQUEST if a locked question is set by hand" $
+    -- GIVEN: Prepare request
+    do
+      let reqUrl = reqUrlT project1.uuid
+      let reqHeaders = reqHeadersT [reqAuthHeader]
+      let reqBody = encode (ProjectContentChangeDTO {events = [SetReplyEventChangeDTO' srche_rQ1]})
+      -- AND: Prepare expectation
+      let expStatus = 400
+      let expHeaders = resCtHeader : resCorsHeaders
+      let expDto = ValidationError [] (M.singleton "events[0].path" [_ERROR_VALIDATION__PROJECT_EVENT_LOCKED_QUESTION chapterSourceQuestionPath])
+      let expBody = encode expDto
+      -- AND: Run migrations
+      runInContextIO TML.runMigration requestContext
+      runInContextIO PRJ.runMigration requestContext
+      runInContextIO (traverse_ insertPackageEvent germanyKmPackageEvents) requestContext
+      runInContextIO (traverse_ insertPackageEvent germanyKmPackagePrefillEvents) requestContext
       -- WHEN: Call API
       response <- request reqMethod reqUrl reqHeaders reqBody
       -- THEN: Compare response with expectation

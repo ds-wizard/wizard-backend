@@ -7,6 +7,7 @@ import Shared.Model.KnowledgeModel.Event.KnowledgeModelEvent
 import Shared.Model.KnowledgeModel.Event.KnowledgeModelEventField
 import Shared.Model.KnowledgeModel.Event.Question.QuestionEvent
 import Shared.Model.KnowledgeModel.Event.Reference.ReferenceEvent
+import Shared.Model.KnowledgeModel.KnowledgeModel
 import Shared.Service.KnowledgeModel.Squash.Squasher
 import Shared.Util.Date
 import Shared.Util.Uuid
@@ -120,6 +121,31 @@ squasherSpec =
         let resultEvents = squashReorderEvents sourceEvents
         -- THEN:
         resultEvents `shouldBe` expEvents
+    it "squashSimple keeps a prefill change apart" $
+      -- GIVEN: prepare data
+      do
+        let sourceEvents = [e_q2_title, e_q2_prefill]
+        -- AND: prepare expectation
+        let expEvents = sourceEvents
+        -- WHEN:
+        let resultEvents = squashSimple sourceEvents
+        -- THEN:
+        resultEvents `shouldBe` expEvents
+    it "squashReorderEvents merges a prefill change of the same question" $
+      -- GIVEN: prepare data
+      do
+        let sourceEvents = [e_q2_title, e_q2_prefill]
+        -- AND: prepare expectation
+        let expEvents =
+              [ e_q2_prefill
+                  { content = EditQuestionEvent' . EditOptionsQuestionEvent' $ e_q2_prefill__content {title = ChangedValue "Question 2 Title"}
+                  , createdAt = e_q2_title.createdAt
+                  }
+              ]
+        -- WHEN:
+        let resultEvents = squashReorderEvents sourceEvents
+        -- THEN:
+        resultEvents `shouldBe` expEvents
 
 -- ---------------------------
 --   SCENARIO
@@ -155,6 +181,7 @@ a_q1 =
               , requiredPhaseUuid = Nothing
               , annotations = []
               , tagUuids = []
+              , prefill = Nothing
               }
     , createdAt = dt'' 2018 1 1 1
     }
@@ -205,6 +232,7 @@ e_q1_title_1__content =
     , tagUuids = NothingChanged
     , expertUuids = NothingChanged
     , referenceUuids = NothingChanged
+    , prefill = NothingChanged
     , answerUuids = NothingChanged
     }
 
@@ -237,6 +265,7 @@ a_q2 =
               , requiredPhaseUuid = Nothing
               , annotations = []
               , tagUuids = []
+              , prefill = Nothing
               }
     , createdAt = dt'' 2018 1 1 6
     }
@@ -257,6 +286,7 @@ e_q2_title =
               , tagUuids = NothingChanged
               , expertUuids = NothingChanged
               , referenceUuids = NothingChanged
+              , prefill = NothingChanged
               , answerUuids = NothingChanged
               }
     , createdAt = dt'' 2018 1 1 7
@@ -280,6 +310,7 @@ e_q1_text__content =
     , tagUuids = NothingChanged
     , expertUuids = NothingChanged
     , referenceUuids = NothingChanged
+    , prefill = NothingChanged
     , answerUuids = NothingChanged
     }
 
@@ -297,6 +328,7 @@ a_q3 =
               , requiredPhaseUuid = Nothing
               , annotations = []
               , tagUuids = []
+              , prefill = Nothing
               }
     , createdAt = dt'' 2018 1 1 9
     }
@@ -317,6 +349,7 @@ e_q1_answerUuids =
               , tagUuids = NothingChanged
               , expertUuids = NothingChanged
               , referenceUuids = NothingChanged
+              , prefill = NothingChanged
               , answerUuids = ChangedValue []
               }
     , createdAt = dt'' 2018 1 1 10
@@ -340,6 +373,7 @@ e_q1_answerUuids_title__content =
     , tagUuids = NothingChanged
     , expertUuids = NothingChanged
     , referenceUuids = NothingChanged
+    , prefill = NothingChanged
     , answerUuids = ChangedValue []
     }
 
@@ -361,6 +395,7 @@ e_q1_title_2__content =
     , tagUuids = NothingChanged
     , expertUuids = NothingChanged
     , referenceUuids = NothingChanged
+    , prefill = NothingChanged
     , answerUuids = NothingChanged
     }
 
@@ -380,6 +415,7 @@ e_q1_type =
               , tagUuids = NothingChanged
               , expertUuids = NothingChanged
               , referenceUuids = NothingChanged
+              , prefill = NothingChanged
               , valueType = NothingChanged
               , validations = NothingChanged
               }
@@ -444,4 +480,26 @@ e_ch1_label_3_day2 =
             , annotations = NothingChanged
             }
     , createdAt = dt'' 2018 1 2 1
+    }
+
+e_q2_prefill =
+  KnowledgeModelEvent
+    { uuid = u' "3f6b2a1c-7d4e-4c8b-9a5f-2e1d0c9b8a76"
+    , parentUuid = a_q2.parentUuid
+    , entityUuid = a_q2.entityUuid
+    , content = EditQuestionEvent' . EditOptionsQuestionEvent' $ e_q2_prefill__content
+    , createdAt = dt'' 2018 1 1 18
+    }
+
+e_q2_prefill__content =
+  EditOptionsQuestionEvent
+    { title = NothingChanged
+    , text = NothingChanged
+    , requiredPhaseUuid = NothingChanged
+    , annotations = NothingChanged
+    , tagUuids = NothingChanged
+    , expertUuids = NothingChanged
+    , referenceUuids = NothingChanged
+    , prefill = ChangedValue (Just (QuestionPrefill {sourceQuestionUuid = a_q3.entityUuid, template = "{{ item.name }}", integrationOnly = True}))
+    , answerUuids = NothingChanged
     }

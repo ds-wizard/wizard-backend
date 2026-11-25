@@ -29,6 +29,7 @@ import Shared.Database.Migration.Development.KnowledgeModel.Data.Chapters
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Editor.KnowledgeModelEditorEvents
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Editor.KnowledgeModelEditors
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Event.KnowledgeModelEvents
+import Shared.Database.Migration.Development.KnowledgeModel.Data.Event.KnowledgeModelPrefillEvents
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Integrations
 import Shared.Database.Migration.Development.KnowledgeModel.Data.KnowledgeModels
 import Shared.Database.Migration.Development.KnowledgeModel.Data.MetricMeasures
@@ -156,6 +157,30 @@ test_200 requestContext = do
     requestContext
     Nothing
     germanyEvents
+  create_test_200_events
+    "HTTP 200 OK if a question event has no prefill"
+    requestContext
+    []
+    [withoutContentField "prefill" a_km1_ch3_q9, withoutContentField "prefill" e_km1_ch1_q1]
+    [a_km1_ch3_q9, e_km1_ch1_q1]
+  create_test_200_events
+    "HTTP 200 OK if questions are prefilled within the scope of their source"
+    requestContext
+    []
+    (fmap toEventChangeDTO chapterPrefillEvents)
+    chapterPrefillEvents
+  create_test_200_events
+    "HTTP 200 OK if an integration question inside a list item prefills a neighbor in the same item"
+    requestContext
+    []
+    (fmap toEventChangeDTO itemSourceEvents)
+    itemSourceEvents
+  create_test_200_events
+    "HTTP 200 OK if an edit leaves an invalid prefill unchanged"
+    requestContext
+    [outOfScopePrefillEvent]
+    [toEventChangeDTO (editQuestion1Validations [DoiQuestionValidation])]
+    [editQuestion1Validations [DoiQuestionValidation]]
 
 create_test_200 requestContext =
   it "HTTP 200 OK" $
@@ -484,6 +509,53 @@ test_400 requestContext = do
     requestContext
     [editQuestion1Validations [MinNumberQuestionValidation 1]]
     [("events[0].content.validations", _ERROR_VALIDATION__KM_EVENT_VALIDATION_VALUE_TYPE "MinNumberQuestionValidation" "StringQuestionValueType")]
+  create_test_400
+    "HTTP 400 BAD REQUEST if an item select or file question is prefilled"
+    requestContext
+    [addPrefilledFileQuestion]
+    [("events[0].content.prefill", _ERROR_VALIDATION__KM_EVENT_PREFILL_UNSUPPORTED_TARGET)]
+  create_test_400
+    "HTTP 400 BAD REQUEST if a prefill source does not exist"
+    requestContext
+    [editQuestion1Prefill nonExistingUuid]
+    [("events[0].content.prefill", _ERROR_VALIDATION__KM_EVENT_ENTITY_ABSENCE (U.toString nonExistingUuid) "question")]
+  create_test_400
+    "HTTP 400 BAD REQUEST if a prefill source is neither an integration question nor a prefilled list question"
+    requestContext
+    [ a_km1_ch2_q4 {parentUuid = chapter1.uuid}
+    , editQuestion1Prefill question2.uuid
+    , editQuestion2Prefill question4.uuid
+    ]
+    [ ("events[1].content.prefill", _ERROR_VALIDATION__KM_EVENT_PREFILL_INVALID_SOURCE (U.toString question2.uuid))
+    , ("events[2].content.prefill", _ERROR_VALIDATION__KM_EVENT_PREFILL_INVALID_SOURCE (U.toString question4.uuid))
+    ]
+  create_test_400
+    "HTTP 400 BAD REQUEST if a prefilled question is out of the scope of its source"
+    requestContext
+    [ editQuestion1Prefill question15.uuid
+    , addPrefilledQuestion4 question15.uuid
+    , addPrefilledQuestion6 question15.uuid
+    , addPrefilledValueQuestion question4.uuid
+    ]
+    [ ("events[0].content.prefill", _ERROR_VALIDATION__KM_EVENT_PREFILL_OUT_OF_SCOPE (U.toString question15.uuid))
+    , ("events[2].content.prefill", _ERROR_VALIDATION__KM_EVENT_PREFILL_OUT_OF_SCOPE (U.toString question15.uuid))
+    , ("events[3].content.prefill", _ERROR_VALIDATION__KM_EVENT_PREFILL_OUT_OF_SCOPE (U.toString question4.uuid))
+    ]
+  create_test_400
+    "HTTP 400 BAD REQUEST if a prefill source is a prefilled integration question"
+    requestContext
+    [ addPrefilledQuestion9 question15.uuid
+    , addPrefilledValueQuestion question9.uuid
+    ]
+    [("events[1].content.prefill", _ERROR_VALIDATION__KM_EVENT_PREFILL_CHAIN (U.toString question9.uuid))]
+  create_test_400
+    "HTTP 400 BAD REQUEST if a prefill source becomes a prefilled integration question"
+    requestContext
+    [ a_km1_ch3_q9
+    , addPrefilledValueQuestion question9.uuid
+    , editQuestion9Prefill question15.uuid
+    ]
+    [("events[2].content.prefill", _ERROR_VALIDATION__KM_EVENT_PREFILL_CHAIN (U.toString question9.uuid))]
   create_test_400
     "HTTP 400 BAD REQUEST with every error and nothing stored"
     requestContext

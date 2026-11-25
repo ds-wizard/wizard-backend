@@ -95,6 +95,14 @@ documentContextServiceSpec requestContext =
         fmap (\g -> g.group.uuid) contextProject.groups `shouldBe` [bioGroup.uuid]
         fmap (.perms) contextProject.groups `shouldBe` [L.sort editorPermissions]
         fmap (.uuid) (head contextProject.groups).group.members `shouldBe` L.sort [userAlbert.uuid, userNikola.uuid]
+      it "shows the provenance of a prefilled reply" $ do
+        runProjectMigrations requestContext
+        runInContextIO (insertProjectEvent (sre_rQ1Prefilled' project1.uuid)) requestContext
+        (ctx, _) <- buildProjectContext requestContext project1 Nothing
+        M.lookup (fst rQ1Prefilled) ctx.questionnaire.replies `shouldBe` Just (snd rQ1Prefilled)
+        let reply = jsonField (fst rQ1Prefilled) (jsonField "replies" (toJSON ctx.questionnaire))
+        jsonKeys (jsonField "provenance" reply) `shouldBe` ["integrationUuid", "sourcePath", "type"]
+        jsonField "type" (jsonField "provenance" reply) `shouldBe` String "PrefillProvenanceType"
       it "changes the hash after a label change" $ do
         runProjectMigrations requestContext
         (before, _) <- buildProjectContext requestContext project1 Nothing

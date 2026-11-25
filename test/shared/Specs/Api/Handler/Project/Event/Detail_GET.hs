@@ -89,6 +89,13 @@ test_200 requestContext = do
   create_test_200 "HTTP 200 OK (Anonymous, VisibleView, Sharing)" requestContext project7 project7Events (sre_rQ1' project7Uuid) []
   create_test_200 "HTTP 200 OK (Non-Owner, VisibleEdit)" requestContext project3 project3Events (sre_rQ1' project3Uuid) [reqNonAdminAuthHeader]
   create_test_200 "HTTP 200 OK (Anonymous, Public, Sharing)" requestContext project10 project10Events (sre_rQ1' project10Uuid) []
+  create_test_200
+    "HTTP 200 OK with a provenance"
+    requestContext
+    project1
+    (project1Events ++ [sre_rQ1Prefilled' project1Uuid])
+    (sre_rQ1Prefilled' project1Uuid)
+    [reqAuthHeader]
 
 create_test_200 title requestContext project projectEvents projectEvent authHeader =
   it title $
