@@ -89,6 +89,7 @@ import Specs.Database.Migration.Production.Migration_5_0_0.MigrationSpec
 import Specs.Database.Migration.Production.PermissionMappingSpec
 import Specs.Integration.Http.Common.ResponseMapperSpec
 import Specs.Integration.Http.Common.SsrfProtectionSpec
+import Specs.Integration.Http.TypeHint.RequestMapperSpec
 import Specs.Model.Common.PageSpec
 import Specs.Model.KnowledgeModel.KnowledgeModelAccessorsSpec
 import Specs.Model.PersistentCommand.Mail.MailCommandSpec
@@ -243,6 +244,7 @@ main =
               describe "Http" $ do
                 describe "Common" commonResponseMapperSpec
                 describe "Common" ssrfProtectionSpec
+                describe "TypeHint" typeHintRequestMapperSpec
             describe "MODEL" $ do
               pageSpec
               knowledgeModelAccessorsSpec
