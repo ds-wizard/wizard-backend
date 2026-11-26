@@ -93,6 +93,7 @@ import Specs.Integration.Http.TypeHint.RequestMapperSpec
 import Specs.Model.Common.PageSpec
 import Specs.Model.KnowledgeModel.KnowledgeModelAccessorsSpec
 import Specs.Model.PersistentCommand.Mail.MailCommandSpec
+import Specs.S3.CommonSpec
 import Specs.Service.Acl.AclServiceSpec
 import Specs.Service.AuditLog.AuditLogServiceSpec
 import Specs.Service.Coordinate.CoordinateValidationSpec
@@ -352,6 +353,7 @@ main =
               persistentCommandDAOSpec requestContext
               websocketConnectionDAOSpec requestContext
               websocketOutboxDAOSpec requestContext
+            describe "S3" $ s3CommonSpec requestContext
             describe "SERVICE" $ do
               documentServiceSpec requestContext
               documentContextServiceSpec requestContext

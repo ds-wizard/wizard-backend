@@ -169,6 +169,7 @@ instance WizardRequestContextC RequestContext RequestContextM where
   findTenantLimits tenantUuid = toLimits <$> findLimitBundleByUuid tenantUuid
   emitEvent _ = return ()
   runAutomationHook _ = return allowAutomationHook
+  checkMcpToolAvailable _ = return ()
 
 instance AclContext RequestContextM where
   checkPermission perm = do
