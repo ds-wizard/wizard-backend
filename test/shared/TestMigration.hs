@@ -271,6 +271,8 @@ deleteAllEntitiesSql =
     , "knowledge_model_editor"
     , "document"
     , "document_template_draft_data"
+    , "project_invitation_send"
+    , "project_invitation"
     , "project_version"
     , "project_event"
     , "project_file"

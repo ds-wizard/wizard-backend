@@ -10,8 +10,10 @@ import Test.Hspec
 import Test.Hspec.Wai hiding (shouldRespondWith)
 
 import Shared.Api.Resource.Project.ProjectVisibilityJM ()
+import Shared.Database.DAO.Project.Invitation.ProjectInvitationDAO
 import Shared.Database.Migration.Development.Project.Data.Projects
 import Shared.Localization.Messages.Mcp.Public
+import Shared.Model.Project.Acl.ProjectPerm
 import Shared.Model.Project.Project
 import Shared.Model.User.RolePermission
 import Shared.Util.Date
@@ -21,6 +23,7 @@ import WizardServer.Model.Context.RequestContext
 
 import Specs.Api.Handler.Common
 import Specs.Api.Handler.Mcp.Common
+import Specs.Common
 import Specs.Service.Mcp.Tool.ProjectTools.Common
 
 -- ------------------------------------------------------------------------
@@ -86,6 +89,26 @@ test_200 requestContext = do
       liftIO $ (jsonField "permissions" <$> structuredContentOf response) `shouldBe` Just (toJSON ([] :: [Value]))
       -- AND: Compare state in DB with expectation
       assertExistenceOfProjectInDB requestContext (project1 {permissions = []})
+  it "HTTP 200 OK if invitations are given (they are ignored)" $
+    -- GIVEN: Prepare request
+    do
+      let invitation = object ["email" .= ("jane.doe@example.com" :: String), "perms" .= ownerPermissions]
+      let reqBody = toolCallBody "set_project_sharing" (projectArguments ["visibility" .= VisibleViewProjectVisibility, "invitations" .= [invitation]])
+      -- AND: Prepare expectation
+      let expStatus = 200
+      let expHeaders = resCtHeader : resCorsHeaders
+      -- AND: Run migrations
+      runProjectMigrations requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders reqBody
+      -- THEN: Compare response with expectation
+      let responseMatcher =
+            ResponseMatcher {matchHeaders = expHeaders, matchStatus = expStatus, matchBody = MatchBody (\_ _ -> Nothing)}
+      response `shouldRespondWith` responseMatcher
+      -- AND: Compare state in DB with expectation
+      assertExistenceOfProjectInDB requestContext (project1 {visibility = VisibleViewProjectVisibility})
+      invitations <- runInContextIO (findProjectInvitationsByProjectUuid project1.uuid) requestContext
+      liftIO $ invitations `shouldBe` Right []
   it "HTTP 200 OK if the project changed after expected_updated_at (tool error)" $
     -- GIVEN: Prepare request
     do

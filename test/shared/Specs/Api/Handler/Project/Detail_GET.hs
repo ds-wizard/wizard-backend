@@ -18,6 +18,7 @@ import Shared.Api.Resource.Project.Detail.ProjectDetailDTO
 import Shared.Constant.Workspace
 import Shared.Database.DAO.Package.KnowledgeModelPackageDAO
 import Shared.Database.DAO.Package.KnowledgeModelPackageEventDAO
+import Shared.Database.DAO.Project.Invitation.ProjectInvitationDAO
 import Shared.Database.DAO.Project.ProjectDAO
 import Shared.Database.DAO.Project.ProjectEventDAO
 import Shared.Database.DAO.User.UserDAO
@@ -25,6 +26,7 @@ import Shared.Database.DAO.Workspace.WorkspaceMembershipDAO
 import qualified Shared.Database.Migration.Development.DocumentTemplate.DocumentTemplateMigration as TML
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Package.KnowledgeModelPackages
 import Shared.Database.Migration.Development.KnowledgeModel.Data.Package.WizardKnowledgeModelPackages
+import Shared.Database.Migration.Development.Project.Data.ProjectInvitations
 import Shared.Database.Migration.Development.Project.Data.Projects
 import qualified Shared.Database.Migration.Development.Project.ProjectMigration as PRJ
 import Shared.Database.Migration.Development.User.Data.Roles
@@ -34,12 +36,15 @@ import Shared.Database.Migration.Development.Workspace.Data.Workspaces
 import Shared.Localization.Messages.Public
 import Shared.Localization.Messages.User.Public
 import Shared.Model.Error.Error
+import Shared.Model.Project.Invitation.ProjectInvitation
 import Shared.Model.Project.Project
 import Shared.Model.User.Role
 import Shared.Model.User.RolePermission
 import Shared.Model.User.User
 import Shared.Model.Workspace.Workspace
 import Shared.Service.KnowledgeModel.Package.WizardKnowledgeModelPackageMapper (toSuggestion)
+import Shared.Service.Project.Invitation.ProjectInvitationMapper
+import qualified Shared.Service.User.WizardUserMapper as UserMapper
 import WizardServer.Model.Context.RequestContext
 
 import SharedTest.Specs.Api.Common
@@ -54,6 +59,7 @@ detail_GET :: RequestContext -> SpecWith ((), Application)
 detail_GET requestContext =
   describe "GET /api/projects/{projectUuid}" $ do
     test_200 requestContext
+    test_200_invitations requestContext
     test_200_workspace_role requestContext
     test_200_member_visible requestContext
     test_403 requestContext
@@ -141,6 +147,59 @@ test_200 requestContext = do
     []
     []
 
+test_200_invitations requestContext = do
+  create_test_200_invitations
+    "HTTP 200 OK (Owner sees invitations)"
+    requestContext
+    project1
+    project1Events
+    [reqAuthHeader]
+    [project1AlbertEditProjectPermDto]
+    [toInvitationDTO project1Invitation (Just . UserMapper.toSuggestion . UserMapper.toSimple $ userAlbert)]
+  create_test_200_invitations
+    "HTTP 200 OK (Non-Owner does not see invitations)"
+    requestContext
+    project2
+    project2Events
+    [reqNonAdminAuthHeader]
+    [project2AlbertEditProjectPermDto]
+    []
+
+create_test_200_invitations title requestContext project projectEvents authHeader permissions invitations =
+  it title $
+    -- GIVEN: Prepare expectation
+    do
+      let expStatus = 200
+      let expHeaders = resCtHeader : resCorsHeaders
+      let expDto =
+            ProjectDetailDTO
+              { uuid = project.uuid
+              , name = project.name
+              , sharing = project.sharing
+              , visibility = project.visibility
+              , knowledgeModelPackage = germanyPackageSuggestion
+              , isTemplate = project.isTemplate
+              , permissions = permissions
+              , fileCount = 0
+              , workspaceUuid = project.workspaceUuid
+              , invitations = invitations
+              }
+      let expBody = encode expDto
+      -- AND: Run migrations
+      runInContextIO U.runMigration requestContext
+      runInContextIO TML.runMigration requestContext
+      runInContextIO (insertPackage germanyKmPackage) requestContext
+      runInContextIO (traverse_ insertPackageEvent germanyKmPackageEvents) requestContext
+      runInContextIO (insertProject project) requestContext
+      runInContextIO (insertProjectEvents projectEvents) requestContext
+      runInContextIO (insertProjectInvitation (project1Invitation {projectUuid = project.uuid} :: ProjectInvitation)) requestContext
+      -- WHEN: Call API
+      response <- request reqMethod (reqUrlT project.uuid) (reqHeadersT authHeader) reqBody
+      -- THEN: Compare response with expectation
+      let responseMatcher =
+            ResponseMatcher {matchHeaders = expHeaders, matchStatus = expStatus, matchBody = bodyEquals expBody}
+      response `shouldRespondWith` responseMatcher
+
 test_200_workspace_role requestContext = do
   create_test_200_workspace_role
     "HTTP 200 OK (projects.view on the workspace role of the project's workspace)"
@@ -170,6 +229,7 @@ create_test_200_workspace_role title requestContext secondWorkspaceRole organiza
               , permissions = [project16NikolaEditProjectPermDto]
               , fileCount = 0
               , workspaceUuid = project16.workspaceUuid
+              , invitations = []
               }
       let expBody = encode expDto
       -- AND: Run migrations
@@ -255,6 +315,7 @@ create_test_visible title requestContext project projectEvents isMember =
               , permissions = []
               , fileCount = 0
               , workspaceUuid = project.workspaceUuid
+              , invitations = []
               }
       let (expStatus, expBody) =
             if isMember
@@ -304,6 +365,7 @@ create_test_200 title requestContext project projectEvents kmPackage authHeader 
               , permissions = permissions
               , fileCount = 0
               , workspaceUuid = project.workspaceUuid
+              , invitations = []
               }
       let expBody = encode expDto
       -- WHEN: Call API

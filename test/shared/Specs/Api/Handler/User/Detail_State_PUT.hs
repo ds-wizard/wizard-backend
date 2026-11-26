@@ -13,15 +13,21 @@ import Test.Hspec.Wai.Matcher
 
 import Shared.Database.DAO.User.UserDAO
 import Shared.Database.DAO.UserEmailLink.UserEmailLinkDAO
+import Shared.Database.Migration.Development.Project.Data.ProjectInvitations
+import Shared.Database.Migration.Development.Project.Data.Projects
 import Shared.Database.Migration.Development.User.Data.WizardUsers
 import Shared.Database.Migration.Development.UserEmailLink.Data.UserEmailLinks
+import Shared.Model.Project.Invitation.ProjectInvitation
+import Shared.Model.Project.Project
 import Shared.Model.User.User
 import Shared.Model.UserEmailLink.UserEmailLink
 import Shared.Model.UserEmailLink.UserEmailLinkType
+import Shared.Service.Project.Invitation.ProjectInvitationMapper
 import WizardServer.Model.Context.RequestContext
 
 import SharedTest.Specs.Api.Common
 import Specs.Api.Handler.Common
+import Specs.Api.Handler.ProjectInvitation.Common
 import Specs.Api.Handler.User.Common
 import Specs.Common
 
@@ -51,7 +57,7 @@ reqBody = encode reqDto
 -- ----------------------------------------------------
 -- ----------------------------------------------------
 -- ----------------------------------------------------
-test_200 requestContext =
+test_200 requestContext = do
   it "HTTP 200 OK" $
     -- GIVEN: Prepare expectation
     do
@@ -72,6 +78,28 @@ test_200 requestContext =
       -- AND: Find result in DB and compare with expectation state
       assertCountInDB (findUserEmailLinks :: RequestContextM [UserEmailLink U.UUID UserEmailLinkType]) requestContext 0
       assertExistenceOfUserInDB requestContext userAlbert
+  it "HTTP 200 OK claims the project invitations of the user's email" $
+    -- GIVEN: Prepare expectation
+    do
+      let invitation = project1Invitation {projectUuid = project3.uuid, email = userAlbert.email} :: ProjectInvitation
+      let expStatus = 200
+      let expHeaders = resCorsHeaders
+      let expDto = reqDto
+      let expBody = encode expDto
+      -- AND: Run migrations
+      runInvitationMigrations requestContext invitation
+      now <- liftIO getCurrentTime
+      runInContextIO (insertUserEmailLink (registrationUserEmailLink {createdAt = now})) requestContext
+      runInContextIO (updateUserByUuid (userAlbert {active = False})) requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders reqBody
+      -- THEN: Compare response with expectation
+      let responseMatcher =
+            ResponseMatcher {matchHeaders = expHeaders, matchStatus = expStatus, matchBody = bodyEquals expBody}
+      response `shouldRespondWith` responseMatcher
+      -- AND: Compare state in DB with expectation
+      assertProjectPermsInDB requestContext project3 [toInvitedPerm userAlbert.uuid invitation]
+      assertProjectInvitationAbsentInDB requestContext invitation
 
 -- ----------------------------------------------------
 -- ----------------------------------------------------

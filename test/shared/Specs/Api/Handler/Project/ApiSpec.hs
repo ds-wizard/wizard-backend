@@ -23,6 +23,7 @@ import Specs.Api.Handler.Project.Detail_Settings_PUT
 import Specs.Api.Handler.Project.Detail_Share_PUT
 import Specs.Api.Handler.Project.Event.ApiSpec
 import Specs.Api.Handler.Project.File.ApiSpec
+import Specs.Api.Handler.Project.Invitation.ApiSpec
 import Specs.Api.Handler.Project.List_GET
 import Specs.Api.Handler.Project.List_POST
 import Specs.Api.Handler.Project.List_POST_CloneUuid
@@ -58,6 +59,7 @@ projectAPI serverContext requestContext =
       projectCommentAPI requestContext
       projectEventAPI requestContext
       projectFileAPI requestContext
+      projectInvitationAPI requestContext
       projectMigrationAPI requestContext
       projectTagAPI requestContext
       projectUserAPI requestContext

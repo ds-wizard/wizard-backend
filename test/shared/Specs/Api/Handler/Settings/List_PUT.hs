@@ -2,6 +2,7 @@ module Specs.Api.Handler.Settings.List_PUT (
   list_PUT,
 ) where
 
+import qualified Data.Map.Strict as M
 import Network.HTTP.Types
 import Network.Wai (Application)
 import Test.Hspec
@@ -56,6 +57,7 @@ list_PUT requestContext =
     test_400_single_workspace requestContext
     test_400_roles_single_workspace requestContext
     test_400_organization_only requestContext
+    test_400_invitation_expiration requestContext
     test_401 requestContext
     test_403 requestContext
     test_403_roles requestContext
@@ -251,6 +253,24 @@ test_400_organization_only requestContext =
     response <- request reqMethod (workspaceUrl "features") reqHeaders (settingsBody settingsFeatures Nothing)
     -- THEN: Compare response with expectation
     expectJson 400 (UserError _ERROR_SERVICE_SETTINGS__ORGANIZATION_ONLY) response
+
+test_400_invitation_expiration requestContext = do
+  createInvitationExpirationTest requestContext 0
+  createInvitationExpirationTest requestContext 366
+
+createInvitationExpirationTest requestContext days =
+  it ("HTTP 400 BAD REQUEST (projects, invitationExpiration " ++ show days ++ ")") $ do
+    -- GIVEN: Prepare request
+    let reqValue = settingsProjects {projectSharing = settingsProjects.projectSharing {invitationExpiration = days}} :: SettingsProjects
+    -- AND: Run migrations
+    runInContextIO U.runMigration requestContext
+    -- WHEN: Call API
+    response <- request reqMethod (tenantUrl "projects") reqHeaders (settingsBody reqValue Nothing)
+    -- THEN: Compare response with expectation
+    expectJson 400 (ValidationError [] (M.singleton "invitationExpiration" [_ERROR_VALIDATION__INVITATION_EXPIRATION_RANGE])) response
+    -- AND: Find result in DB and compare with expectation state
+    settings <- getOneFromDB (findSettingsProjects defaultTenant.uuid Nothing) requestContext
+    liftIO $ settings `shouldBe` Just settingsProjects
 
 -- ----------------------------------------------------
 -- ----------------------------------------------------

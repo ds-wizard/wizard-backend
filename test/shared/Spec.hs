@@ -62,6 +62,7 @@ import Specs.Api.Handler.Project.ApiSpec
 import Specs.Api.Handler.Project.Detail_WS.WebsocketSpec
 import Specs.Api.Handler.ProjectCommentThread.ApiSpec
 import Specs.Api.Handler.ProjectFile.ApiSpec
+import Specs.Api.Handler.ProjectInvitation.ApiSpec
 import Specs.Api.Handler.Role.ApiSpec
 import Specs.Api.Handler.Settings.ApiSpec
 import Specs.Api.Handler.Submission.ApiSpec
@@ -138,6 +139,7 @@ import Specs.Service.Registry.Synchronization.RegistrySynchronizationServiceSpec
 import Specs.Service.Report.ReportGeneratorSpec
 import Specs.Service.Tenant.TenantValidationSpec
 import Specs.Service.TypeHint.TypeHintServiceSpec
+import Specs.Service.User.RegistrationPending.UserRegistrationPendingServiceSpec
 import Specs.Service.User.UserServiceSpec
 import Specs.Service.UserToken.UserTokenCommandExecutorSpec
 import Specs.Service.UserToken.UserTokenServiceSpec
@@ -331,6 +333,7 @@ main =
               projectAPI serverContext requestContext
               projectCommentThreadAPI serverContext requestContext
               projectFileAPI serverContext requestContext
+              projectInvitationAPI serverContext requestContext
               settingsAPI serverContext requestContext
               submissionAPI serverContext requestContext
               swaggerAPI serverContext requestContext
@@ -382,6 +385,7 @@ main =
                 projectCollaborationAclSpec requestContext
                 projectCommentServiceSpec requestContext
                 projectServiceSpec requestContext
+              userRegistrationPendingServiceSpec requestContext
               userServiceIntegrationSpec requestContext
               userTokenCommandExecutorSpec requestContext
               userTokenServiceSpec requestContext

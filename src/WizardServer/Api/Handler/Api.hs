@@ -26,6 +26,7 @@ import Shared.Api.Handler.Prefab.Api
 import Shared.Api.Handler.Project.Api
 import Shared.Api.Handler.ProjectCommentThread.Api
 import Shared.Api.Handler.ProjectFile.Api
+import Shared.Api.Handler.ProjectInvitation.Api
 import Shared.Api.Handler.Settings.Api
 import Shared.Api.Handler.Submission.Api
 import Shared.Api.Handler.Token.Api
@@ -74,6 +75,7 @@ type ApplicationAPI =
     :<|> ProjectAPI
     :<|> ProjectCommentThreadAPI
     :<|> ProjectFileAPI
+    :<|> ProjectInvitationAPI
     :<|> RoleAPI
     :<|> SettingsAPI
     :<|> SettingsRegistryAPI
@@ -120,6 +122,7 @@ applicationServer =
     :<|> projectServer
     :<|> projectCommentThreadServer
     :<|> projectFileServer
+    :<|> projectInvitationServer
     :<|> roleServer
     :<|> settingsServer
     :<|> settingsRegistryServer
