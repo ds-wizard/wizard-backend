@@ -7,6 +7,7 @@ module Shared.Service.Zenodo.ZenodoSubmitter (
   uniqueFileKeys,
 ) where
 
+import Control.Monad (void, when)
 import Control.Monad.Reader (liftIO)
 import Data.Aeson
 import qualified Data.Aeson.KeyMap as KM
@@ -25,6 +26,7 @@ import Shared.Integration.Http.Zenodo.ZenodoRecords
 import Shared.Model.Context.RequestContextHelpers (withSavepoint)
 import Shared.Model.Context.WizardRequestContext
 import Shared.Model.Document.Document
+import Shared.Model.OAuth.OAuthProvider
 import Shared.Model.Project.Project
 import Shared.Model.Settings.Settings
 import Shared.Model.Submission.Submission
@@ -32,9 +34,8 @@ import Shared.Model.Submission.SubmissionResult
 import Shared.Model.User.User
 import Shared.Model.Zenodo.ZenodoRepository
 import Shared.S3.Document.DocumentS3
-import Shared.Service.Tenant.TenantHelper (getClientUrl)
-import Shared.Model.OAuth.OAuthProvider
 import Shared.Service.OAuth.OAuthService
+import Shared.Service.Tenant.TenantHelper (getClientUrl)
 import Shared.Service.Zenodo.ZenodoMetadataMapper
 import Shared.Util.Error (tryError)
 
@@ -77,7 +78,7 @@ submitToZenodo submission target project documents =
               case result of
                 Left error -> do
                   -- Do not leave an empty draft behind; drafts of previous submissions are kept
-                  if createdNew then () <$ deleteDraft client recordId else return ()
+                  when createdNew $ void (deleteDraft client recordId)
                   return (Left error)
                 Right (draft, warnings) ->
                   return . Right $

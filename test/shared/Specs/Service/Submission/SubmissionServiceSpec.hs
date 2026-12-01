@@ -8,28 +8,28 @@ import Test.Hspec.Expectations.Pretty
 import Shared.Api.Resource.Submission.SubmissionCreateDTO
 import Shared.Constant.Tenant
 import Shared.Database.DAO.Common (runDB)
-import Shared.Database.DAO.Settings.SettingsSubmissionDAO
-import Shared.Database.Migration.Development.Project.Data.Projects
-import Shared.Database.Migration.Development.Settings.Data.Settings
-import Shared.Localization.Messages.WizardPublic
-import Shared.Model.Error.Error
-import Shared.Model.Project.Project
-import Shared.Model.Settings.Settings
-import Shared.Service.Settings.OrganizationSettingsService
 import Shared.Database.DAO.Document.DocumentDAO
 import Shared.Database.DAO.PersistentCommand.PersistentCommandDAO
+import Shared.Database.DAO.Settings.SettingsSubmissionDAO
 import Shared.Database.DAO.Submission.SubmissionDAO
 import Shared.Database.Migration.Development.Document.Data.Documents
 import qualified Shared.Database.Migration.Development.Document.DocumentMigration as DOC
 import qualified Shared.Database.Migration.Development.DocumentTemplate.DocumentTemplateMigration as TML
+import Shared.Database.Migration.Development.Project.Data.Projects
 import qualified Shared.Database.Migration.Development.Project.ProjectMigration as PRJ
+import Shared.Database.Migration.Development.Settings.Data.Settings
 import Shared.Database.Migration.Development.Settings.SettingsMigration
 import Shared.Database.Migration.Development.Submission.Data.Submissions
 import qualified Shared.Database.Migration.Development.User.UserMigration as USR
+import Shared.Localization.Messages.WizardPublic
 import Shared.Model.Document.Document
+import Shared.Model.Error.Error
 import Shared.Model.PersistentCommand.PersistentCommand
+import Shared.Model.Project.Project
+import Shared.Model.Settings.Settings
 import Shared.Model.Submission.Submission
 import Shared.Model.Submission.SubmissionList
+import Shared.Service.Settings.OrganizationSettingsService
 import Shared.Service.Submission.SubmissionMapper
 import Shared.Service.Submission.SubmissionService
 import WizardServer.Model.Context.RequestContext
@@ -115,7 +115,7 @@ prepare requestContext documents = do
   runInContext' (insertSubmission inProgressSubmission) requestContext
   runInContext' (insertSubmissionDocuments (toSubmissionDocuments inProgressSubmission.uuid inProgressSubmission.tenantUuid (fmap (\d -> (d.uuid, False)) documents))) requestContext
 
-findSubmission requestContext = runInContext' (findSubmissionByUuid inProgressSubmission.uuid) requestContext
+findSubmission = runInContext' (findSubmissionByUuid inProgressSubmission.uuid)
 
 runInContext' action requestContext = do
   result <- runInContext action requestContext

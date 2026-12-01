@@ -140,8 +140,9 @@ data SettingsSubmissionDefinition = SettingsSubmissionDefinition
   , exports :: [SettingsSubmissionExport]
   , target :: SettingsSubmissionTarget
   , connectOnSubmit :: Bool
-  -- ^ when the target needs an OAuth connection the user does not have yet, submitting starts the connection and
-  -- submits once connected (otherwise the user is told to connect in the profile first)
+  {- ^ when the target needs an OAuth connection the user does not have yet, submitting starts the connection and
+  submits once connected (otherwise the user is told to connect in the profile first)
+  -}
   }
   deriving (Generic, Eq, Show)
 

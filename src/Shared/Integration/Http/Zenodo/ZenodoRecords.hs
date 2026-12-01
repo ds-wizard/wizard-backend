@@ -14,6 +14,7 @@ module Shared.Integration.Http.Zenodo.ZenodoRecords (
   attachToCommunity,
 ) where
 
+import Control.Monad (void)
 import Data.Aeson
 import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString.Char8 as BS
@@ -81,10 +82,10 @@ listDraftFileKeys client recordId = do
 deleteDraftFile :: WizardRequestContextC s m => ZenodoClient -> String -> String -> m (Either String ())
 deleteDraftFile client recordId key = emptyCall client "Zenodo file deletion" "DELETE" (draftFileUrl client recordId key) Nothing [204]
 
--- The three steps of an upload: initialise the file, send its content and commit it
+-- The three steps of an upload: initialize the file, send its content and commit it
 uploadDraftFile :: WizardRequestContextC s m => ZenodoClient -> String -> String -> BS.ByteString -> m (Either String ())
 uploadDraftFile client recordId key content = do
-  eInit <- emptyCall client "Zenodo file upload initialisation" "POST" (recordsUrl client [recordId, "draft", "files"]) (Just (toJSON [object ["key" .= key]])) [201]
+  eInit <- emptyCall client "Zenodo file upload initialization" "POST" (recordsUrl client [recordId, "draft", "files"]) (Just (toJSON [object ["key" .= key]])) [201]
   case eInit of
     Left error -> return (Left error)
     Right () -> do
@@ -128,7 +129,7 @@ jsonCall client operation method url mBody expected = do
 emptyCall :: WizardRequestContextC s m => ZenodoClient -> String -> String -> String -> Maybe Value -> [Int] -> m (Either String ())
 emptyCall client operation method url mBody expected = do
   eResponse <- zenodoRequest operation method url (jsonHeaders client) (maybe BS.empty (BSL.toStrict . encode) mBody)
-  return (() <$ (eResponse >>= expectStatus operation expected))
+  return (void (eResponse >>= expectStatus operation expected))
 
 optionalCall :: WizardRequestContextC s m => ZenodoClient -> String -> String -> m (Either String (Maybe Value))
 optionalCall client operation url = do

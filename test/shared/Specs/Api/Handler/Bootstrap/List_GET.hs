@@ -18,10 +18,10 @@ import Shared.Database.Migration.Development.Plugin.Data.PluginSettings
 import Shared.Database.Migration.Development.Plugin.Data.Plugins
 import Shared.Database.Migration.Development.Plugin.Data.TenantPluginSettings
 import Shared.Database.Migration.Development.Settings.Data.Settings
-import Shared.Model.Settings.SettingsDM
 import Shared.Database.Migration.Development.Tenant.Data.WizardTenants
 import Shared.Database.Migration.Development.User.Data.WizardUsers
 import qualified Shared.Database.Migration.Development.User.UserMigration as U
+import Shared.Model.Settings.SettingsDM
 import Shared.Model.Tenant.Tenant
 import WizardServer.Api.Resource.Bootstrap.BootstrapJM ()
 import WizardServer.Database.DAO.User.UserPluginSettingsDAO

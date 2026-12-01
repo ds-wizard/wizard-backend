@@ -116,6 +116,7 @@ import Specs.Service.Locale.LocaleServiceSpec
 import Specs.Service.Locale.Registry.RegistryLocaleMapperSpec
 import Specs.Service.Mail.MailerSpec
 import Specs.Service.Mcp.Server.McpServerServiceSpec
+import Specs.Service.OAuthServiceSpec
 import Specs.Service.PersistentCommand.PersistentCommandServiceSpec
 import Specs.Service.Project.Cache.ProjectCacheServiceSpec
 import Specs.Service.Project.Collaboration.ProjectCollaborationAclSpec
@@ -127,12 +128,10 @@ import qualified Specs.Service.Project.Migration.Migrator.MoveSanitizerSpec as P
 import qualified Specs.Service.Project.Migration.Migrator.SanitizerSpec as PRJ_SanitizerSpec
 import Specs.Service.Project.ProjectAclSpec
 import Specs.Service.Project.ProjectServiceSpec
-import Specs.Service.Submission.SubmissionServiceSpec
-import Specs.Service.OAuthServiceSpec
-import Specs.Service.Zenodo.ZenodoMetadataMapperSpec
 import Specs.Service.Project.ProjectValidationSpec
 import Specs.Service.Registry.Synchronization.RegistrySynchronizationServiceSpec
 import Specs.Service.Report.ReportGeneratorSpec
+import Specs.Service.Submission.SubmissionServiceSpec
 import Specs.Service.Tenant.TenantValidationSpec
 import Specs.Service.TypeHint.TypeHintServiceSpec
 import Specs.Service.User.UserServiceSpec
@@ -140,6 +139,7 @@ import Specs.Service.UserToken.UserTokenCommandExecutorSpec
 import Specs.Service.UserToken.UserTokenServiceSpec
 import Specs.Service.Workspace.CoordinateResolutionSpec
 import Specs.Service.Workspace.WorkspaceScopeServiceSpec
+import Specs.Service.Zenodo.ZenodoMetadataMapperSpec
 import Specs.Util.DateSpec
 import Specs.Util.GettextSpec
 import Specs.Util.HttpSpec
@@ -239,7 +239,7 @@ main =
             describe "API" $ do
               apiSpec
               coordinateJMSpec
-            describe "SERVICE" $ zenodoMetadataMapperSpec
+            describe "SERVICE" zenodoMetadataMapperSpec
             describe "DATABASE" $ do
               daoCommonSpec
               permissionMappingSpec

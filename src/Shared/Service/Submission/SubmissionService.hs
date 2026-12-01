@@ -1,5 +1,6 @@
 module Shared.Service.Submission.SubmissionService where
 
+import Control.Applicative ((<|>))
 import Control.Monad (forM, forM_, unless)
 import Control.Monad.Except (throwError)
 import Control.Monad.Reader (asks, liftIO, local)
@@ -35,6 +36,7 @@ import Shared.Model.Document.DocumentContext
 import Shared.Model.DocumentTemplate.DocumentTemplate
 import Shared.Model.DocumentTemplate.DocumentTemplateFormatSimple
 import Shared.Model.Error.Error
+import Shared.Model.OAuth.OAuthProvider
 import Shared.Model.PersistentCommand.Trigger.TriggerEntityUuidCommand
 import Shared.Model.Project.Project
 import Shared.Model.Settings.Settings
@@ -42,7 +44,6 @@ import Shared.Model.Submission.Submission
 import Shared.Model.Submission.SubmissionList
 import Shared.Model.Submission.SubmissionResult
 import Shared.Model.User.UserSubmissionPropList
-import Shared.Model.OAuth.OAuthProvider
 import Shared.S3.Document.DocumentS3
 import Shared.Service.Automation.AutomationHookService
 import Shared.Service.Common
@@ -52,8 +53,8 @@ import Shared.Service.Document.DocumentAuditLog
 import Shared.Service.Document.DocumentService
 import Shared.Service.Document.DocumentUtil
 import Shared.Service.DocumentTemplate.WizardDocumentTemplateUtil
-import Shared.Service.PersistentCommand.PersistentCommandMapper
 import Shared.Service.OAuth.OAuthService
+import Shared.Service.PersistentCommand.PersistentCommandMapper
 import Shared.Service.Settings.SettingsSubmissionUtil
 import Shared.Service.Settings.WorkspaceSettingsService
 import Shared.Service.Submission.SubmissionMapper
@@ -240,10 +241,7 @@ resolveExports usableTemplates definition = do
 findReusableDocument :: ResolvedExport -> [Document] -> Maybe Document
 findReusableDocument resolved documents =
   let candidates = filter (\d -> d.documentTemplateUuid == resolved.template.uuid && d.formatUuid == resolved.format.uuid && d.state /= ErrorDocumentState) documents
-   in listToMaybe (filter ((== DoneDocumentState) . (.state)) candidates) `orElse` listToMaybe candidates
-  where
-    orElse (Just a) _ = Just a
-    orElse Nothing b = b
+   in L.find ((== DoneDocumentState) . (.state)) candidates <|> listToMaybe candidates
 
 toDefinitionDTO :: SettingsSubmissionDefinition -> Maybe (OAuthProvider, Bool) -> [ResolvedExport] -> SubmissionDefinitionDTO
 toDefinitionDTO definition mConnection exports =
@@ -254,13 +252,13 @@ toDefinitionDTO definition mConnection exports =
     , targetType = targetTypeName definition.target
     , exports =
         [ SubmissionDefinitionExportDTO
-          { documentTemplateUuid = resolved.template.uuid
-          , documentTemplateName = resolved.template.name
-          , documentTemplateId = resolved.template.id
-          , documentTemplateVersion = resolved.template.version
-          , formatUuid = resolved.format.uuid
-          , formatName = resolved.format.name
-          }
+            { documentTemplateUuid = resolved.template.uuid
+            , documentTemplateName = resolved.template.name
+            , documentTemplateId = resolved.template.id
+            , documentTemplateVersion = resolved.template.version
+            , formatUuid = resolved.format.uuid
+            , formatName = resolved.format.name
+            }
         | resolved <- exports
         ]
     , oauthProvider = fmap (providerKey . fst) mConnection
@@ -317,15 +315,15 @@ submitToHttpTarget submission project definition request documents = do
     Left error -> return (Left error)
     Right mAccessToken -> sendDocuments (maybe userProps (\token -> M.insert "accessToken" token userProps) mAccessToken)
   where
-   sendDocuments userProps = do
-    let go mLocation [] = return . Right $ SubmissionResult {location = mLocation, returnedData = Nothing, externalId = Nothing, targetBaseUrl = Nothing}
-        go mLocation (document : rest) = do
-          content <- retrieveDocumentContent document.uuid
-          response <- uploadDocument request userProps content
-          case response of
-            Right mNewLocation -> go (maybe mLocation Just mNewLocation) rest
-            Left error -> return . Left $ "Sending the document '" ++ document.name ++ "' failed: " ++ error
-    go Nothing documents
+    sendDocuments userProps = do
+      let go mLocation [] = return . Right $ SubmissionResult {location = mLocation, returnedData = Nothing, externalId = Nothing, targetBaseUrl = Nothing}
+          go mLocation (document : rest) = do
+            content <- retrieveDocumentContent document.uuid
+            response <- uploadDocument request userProps content
+            case response of
+              Right mNewLocation -> go (maybe mLocation Just mNewLocation) rest
+              Left error -> return . Left $ "Sending the document '" ++ document.name ++ "' failed: " ++ error
+      go Nothing documents
 
 getUserProps :: WizardRequestContextC s m => SettingsSubmissionDefinition -> m (M.Map String String)
 getUserProps definition = do

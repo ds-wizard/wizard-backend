@@ -54,10 +54,10 @@ madmpObject overrides =
                     , "description" .= ("Project level description." :: String)
                     , "funding"
                         .= [ object
-                              [ "name" .= ("European Commission" :: String)
-                              , "funder_id" .= object ["identifier" .= ("https://ror.org/00k4n6c32" :: String), "type" .= ("ror" :: String)]
-                              , "grant_id" .= object ["identifier" .= ("776242" :: String), "type" .= ("other" :: String)]
-                              ]
+                               [ "name" .= ("European Commission" :: String)
+                               , "funder_id" .= object ["identifier" .= ("https://ror.org/00k4n6c32" :: String), "type" .= ("ror" :: String)]
+                               , "grant_id" .= object ["identifier" .= ("776242" :: String), "type" .= ("other" :: String)]
+                               ]
                            ]
                     ]
                 ]
@@ -79,7 +79,7 @@ defaults =
     , description = "Wizard description."
     , resourceType = "publication-datamanagementplan"
     , publicationDate = "2026-07-30"
-    , creatorName = "Bosl, Korbinian"
+    , creatorName = "Doe, Jane"
     , creatorAffiliation = Just "University of Bergen"
     , projectUrl = Just "https://dsw.example/projects/1"
     , licenseId = "cc-by-4.0"
@@ -119,10 +119,10 @@ zenodoMetadataMapperSpec =
       it "turns the contact into a contact person with ROR affiliation" $
         (parsed []).contributors
           `shouldBe` [ object
-                        [ "person_or_org" .= person "Lovelace" "Ada" orcidIdentifiers
-                        , "affiliations" .= [object ["id" .= ("03zga2b32" :: String)]]
-                        , "role" .= object ["id" .= ("contactperson" :: String)]
-                        ]
+                         [ "person_or_org" .= person "Lovelace" "Ada" orcidIdentifiers
+                         , "affiliations" .= [object ["id" .= ("03zga2b32" :: String)]]
+                         , "role" .= object ["id" .= ("contactperson" :: String)]
+                         ]
                      ]
       it "falls back to the contact when there are no contributors" $
         fmap (at ["person_or_org", "family_name"]) (parsed [("contributor", toJSON ([] :: [Value]))]).creators `shouldBe` [String "Lovelace"]
@@ -160,7 +160,7 @@ zenodoMetadataMapperSpec =
         at ["metadata", "publication_date"] payload `shouldBe` String "2026-07-30"
         at ["metadata", "resource_type"] payload `shouldBe` object ["id" .= ("publication-datamanagementplan" :: String)]
         at ["metadata", "creators"] payload
-          `shouldBe` toJSON [object ["person_or_org" .= object ["type" .= ("personal" :: String), "family_name" .= ("Bosl" :: String), "given_name" .= ("Korbinian" :: String)], "affiliations" .= [object ["name" .= ("University of Bergen" :: String)]]]]
+          `shouldBe` toJSON [object ["person_or_org" .= object ["type" .= ("personal" :: String), "family_name" .= ("Doe" :: String), "given_name" .= ("Jane" :: String)], "affiliations" .= [object ["name" .= ("University of Bergen" :: String)]]]]
         hasKey ["metadata"] "contributors" payload `shouldBe` False
         hasKey ["metadata"] "funding" payload `shouldBe` False
       it "prefers the maDMP over the wizard defaults" $ do

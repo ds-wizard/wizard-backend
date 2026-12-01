@@ -5,9 +5,9 @@ import Data.Time
 
 import Shared.Api.Resource.Submission.SubmissionCreateDTO
 import Shared.Api.Resource.Submission.SubmissionDefinitionDTO
+import Shared.Database.Migration.Development.Document.Data.Documents
 import Shared.Database.Migration.Development.DocumentTemplate.Data.DocumentTemplateFormats
 import Shared.Database.Migration.Development.DocumentTemplate.Data.DocumentTemplates
-import Shared.Database.Migration.Development.Document.Data.Documents
 import Shared.Database.Migration.Development.Project.Data.Projects
 import Shared.Database.Migration.Development.Settings.Data.Settings
 import Shared.Database.Migration.Development.Tenant.Data.WizardTenants

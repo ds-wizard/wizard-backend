@@ -10,8 +10,8 @@ import Test.Hspec.Wai hiding (shouldRespondWith)
 
 import Shared.Api.Resource.Submission.SubmissionDefinitionJM ()
 import Shared.Database.Migration.Development.Settings.SettingsMigration
-import Shared.Model.User.RolePermission
 import Shared.Database.Migration.Development.Submission.Data.Submissions
+import Shared.Model.User.RolePermission
 import SharedTest.Specs.Api.Common
 import SharedTest.Specs.Api.Mcp
 import WizardServer.Model.Context.RequestContext

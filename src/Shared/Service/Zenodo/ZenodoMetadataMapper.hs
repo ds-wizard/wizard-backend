@@ -15,7 +15,7 @@ import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString.Lazy.Char8 as BSL
 import Data.Char (isDigit, isSpace, toLower, toUpper)
 import qualified Data.List as L
-import Data.Maybe (catMaybes, isJust, mapMaybe)
+import Data.Maybe (catMaybes, fromMaybe, isJust, mapMaybe, maybeToList)
 import qualified Data.Text as T
 import qualified Data.Vector as V
 import Text.Regex.TDFA ((=~))
@@ -104,7 +104,7 @@ dmpLanguage dmp = do
 dmpCreators :: Object -> [Value]
 dmpCreators dmp =
   case mapMaybe (`agentEntry` "contributor_id") (objects (KM.lookup "contributor" dmp)) of
-    [] -> maybe [] (\contact -> maybe [] (: []) (agentEntry contact "contact_id")) (asObject =<< KM.lookup "contact" dmp)
+    [] -> maybe [] (\contact -> maybeToList (agentEntry contact "contact_id")) (asObject =<< KM.lookup "contact" dmp)
     creators -> creators
 
 dmpContributors :: Object -> [Value]
@@ -236,7 +236,7 @@ fundingEntry funding mProjectTitle = do
       Nothing -> (\name -> object ["name" .= name]) <$> firstJust [clean (KM.lookup "name" funding), clean (KM.lookup "funder_name" funding)]
   let mAward = do
         number <- grantNumber (KM.lookup "grant_id" funding)
-        return $ object ["number" .= number, "title" .= object ["en" .= maybe number id mProjectTitle]]
+        return $ object ["number" .= number, "title" .= object ["en" .= fromMaybe number mProjectTitle]]
   return . object $ ("funder" .= funder) : ["award" .= award | Just award <- [mAward]]
 
 grantNumber :: Maybe Value -> Maybe String
@@ -259,7 +259,7 @@ buildRecordPayload defaults mMadmp =
     ]
   where
     accessLevel = if defaults.accessLevel `elem` ["public", "restricted"] then defaults.accessLevel else "public"
-    prefer get fallback = maybe fallback id (mMadmp >>= get)
+    prefer get fallback = fromMaybe fallback (mMadmp >>= get)
     madmpList get = maybe [] get mMadmp
     metadata =
       [ "resource_type" .= object ["id" .= defaults.resourceType]

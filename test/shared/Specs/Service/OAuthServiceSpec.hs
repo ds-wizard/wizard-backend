@@ -1,8 +1,10 @@
 module Specs.Service.OAuthServiceSpec where
 
+import qualified Data.ByteString.Char8 as BS
 import qualified Data.ByteString.Lazy.Char8 as BSL
 import qualified Data.List as L
 import Data.Time
+import Network.HTTP.Types.URI (urlDecode)
 import Test.Hspec hiding (shouldBe, shouldNotBe)
 import Test.Hspec.Expectations.Pretty
 
@@ -121,7 +123,7 @@ oauthServiceSpec requestContext =
         "https://sandbox.zenodo.org/oauth/authorize?" `L.isPrefixOf` authorization.url `shouldBe` True
         "client_id=sandbox-client-id" `L.isInfixOf` authorization.url `shouldBe` True
         "code_challenge_method=S256" `L.isInfixOf` authorization.url `shouldBe` True
-        "%2Fusers%2Fedit%2Fcurrent%2Fsubmission-accounts" `L.isInfixOf` authorization.url `shouldBe` True
+        "/users/edit/current/submission-accounts" `L.isInfixOf` urlDecode' authorization.url `shouldBe` True
       it "returns the authorization URL of an HTTP target and remembers the pending submission" $ do
         prepare requestContext
         authorization <- run' (authorizeOAuth (OAuthAuthorizeDTO "submission:oauthRepository" (Just "/projects/x/documents") (Just project1.uuid) (Just "oauthRepository"))) requestContext
@@ -246,3 +248,6 @@ run' action requestContext = do
   case result of
     Right value -> return value
     Left error -> fail (show error)
+
+urlDecode' :: String -> String
+urlDecode' = BS.unpack . urlDecode True . BS.pack

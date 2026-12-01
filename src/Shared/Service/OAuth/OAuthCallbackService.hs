@@ -4,7 +4,6 @@ module Shared.Service.OAuth.OAuthCallbackService (
   completeOAuthAuthorization,
 ) where
 
-
 import Shared.Api.Resource.OAuth.OAuthConnectionDTO
 import Shared.Api.Resource.Submission.SubmissionCreateDTO
 import Shared.Database.DAO.WizardCommon

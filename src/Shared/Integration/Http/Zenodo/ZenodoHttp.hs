@@ -14,6 +14,7 @@ import qualified Data.ByteString.Char8 as BS
 import qualified Data.ByteString.Lazy.Char8 as BSL
 import qualified Data.List as L
 import qualified Data.Map.Strict as M
+import Data.Maybe (catMaybes)
 import qualified Data.Text as T
 import qualified Data.Vector as V
 import Network.HTTP.Client (responseBody, responseStatus)
@@ -77,7 +78,7 @@ extractZenodoErrorDetail rawBody =
     detailKeys :: [Key]
     detailKeys = ["error_description", "message", "detail", "error", "reason", "defaultMessage", "errors", "messages"]
     joined details =
-      case L.nub [detail | Just detail <- details] of
+      case L.nub (catMaybes details) of
         [] -> Nothing
         parts -> Just (take 300 (L.intercalate "; " parts))
     nonEmpty "" = Nothing

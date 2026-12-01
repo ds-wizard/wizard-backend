@@ -3,9 +3,8 @@ module WizardServer.Worker.CronWorkers where
 import Control.Monad (void)
 import Control.Monad.Reader (asks)
 
-import Shared.Database.DAO.OpenId.OpenIdClientSessionDAO
-import Shared.Service.Submission.SubmissionService (timeOutSubmissions)
 import Shared.Database.DAO.OAuth.OAuthSessionDAO (deleteExpiredOAuthSessions)
+import Shared.Database.DAO.OpenId.OpenIdClientSessionDAO
 import Shared.Database.VacuumCleaner
 import Shared.Model.Cache.ServerCache
 import Shared.Model.Config.ServerConfig
@@ -16,6 +15,7 @@ import Shared.Model.Worker.CronWorker
 import qualified Shared.Service.PersistentCommand.PersistentCommandExecutor as PersistentCommandExecutor
 import Shared.Service.PersistentCommand.PersistentCommandService
 import Shared.Service.PersistentCommand.WizardPersistentCommandService
+import Shared.Service.Submission.SubmissionService (timeOutSubmissions)
 import Shared.Service.User.RegistrationPending.UserRegistrationPendingService
 import Shared.Service.UserEmailLink.WizardUserEmailLinkService
 import Shared.Service.UserToken.ApiKey.ApiKeyService
