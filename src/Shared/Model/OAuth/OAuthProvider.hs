@@ -39,5 +39,7 @@ data OAuthProviderConfig = OAuthProviderConfig
   , clientId :: String
   , clientSecret :: String
   , scopes :: [String]
+  , destination :: String
+  -- ^ where the access token is sent to (the Zenodo server, the request URL of an HTTP target)
   }
   deriving (Show, Eq)

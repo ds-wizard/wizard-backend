@@ -1,6 +1,7 @@
 module Shared.Service.Settings.WorkspaceSettingsService where
 
 import Control.Applicative ((<|>))
+import Control.Monad.Except (throwError)
 import Control.Monad.Reader (asks, liftIO)
 import qualified Data.UUID as U
 
@@ -19,7 +20,7 @@ import Shared.Service.Settings.SettingsAuditLog
 import Shared.Service.Settings.SettingsService
 import Shared.Service.Settings.SettingsSubmissionUtil
 import Shared.Util.Crypto (decryptAES256WithRandomIV, encryptAES256WithRandomIV)
-import Shared.Util.Secret (maskSecret, unmaskSecret)
+import Shared.Util.Secret (maskSecret)
 
 dashboardAndMenuSection :: WizardRequestContextC s m => OverridableSettings m SettingsDashboardAndMenu
 dashboardAndMenuSection = OverridableSettings "dashboardAndMenu" DashboardAndMenu.table DashboardAndMenu.childTables DashboardAndMenu.findSettingsDashboardAndMenu DashboardAndMenu.saveSettingsDashboardAndMenu (const (return ())) dashboardAndMenuChanges
@@ -34,7 +35,8 @@ submissionSection :: WizardRequestContextC s m => OverridableSettings m Settings
 submissionSection = OverridableSettings "submission" Submission.table Submission.childTables findDecryptedSettingsSubmission saveEncryptedSettingsSubmission (const (return ())) submissionChanges
 
 -- The OAuth client secrets of the submission definitions are stored encrypted and never returned: they show as ********
--- and ******** sent back keeps the stored value (of the same definition, of the organization for a new override)
+-- and ******** sent back keeps the stored value (of the same definition, of the organization for a new override) as
+-- long as the token URL, the authorization URL and the client stay the same
 findDecryptedSettingsSubmission :: WizardRequestContextC s m => U.UUID -> Maybe U.UUID -> m (Maybe SettingsSubmission)
 findDecryptedSettingsSubmission tenantUuid mWorkspaceUuid = do
   serverConfig <- asks (.serverConfig')
@@ -47,10 +49,9 @@ saveEncryptedSettingsSubmission tenantUuid mWorkspaceUuid settings = do
   mStored <- findDecryptedSettingsSubmission tenantUuid mWorkspaceUuid
   mOrganization <- findDecryptedSettingsSubmission tenantUuid Nothing
   let stored = mStored <|> mOrganization
-  let storedSecret definitionId = maybe "" (\s -> maybe "" (.clientSecret) (findDefinition definitionId s >>= definitionOAuth)) stored
-  let unmasked = settings {definitions = fmap (\d -> mapDefinitionOAuth (\o -> o {clientSecret = unmaskSecret (storedSecret d.sId) o.clientSecret}) d) settings.definitions}
-  definitions <- traverse (encryptDefinition serverConfig.general.secret) unmasked.definitions
-  Submission.saveSettingsSubmission tenantUuid mWorkspaceUuid (unmasked {definitions = definitions})
+  unmasked <- either throwError return (traverse (unmaskDefinitionOAuthSecret stored) settings.definitions)
+  definitions <- traverse (encryptDefinition serverConfig.general.secret) unmasked
+  Submission.saveSettingsSubmission tenantUuid mWorkspaceUuid (settings {definitions = definitions})
   where
     encryptDefinition key definition =
       case definitionOAuth definition of

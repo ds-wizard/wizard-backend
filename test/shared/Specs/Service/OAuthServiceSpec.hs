@@ -24,6 +24,7 @@ import Shared.Database.Migration.Development.User.Data.WizardUsers
 import qualified Shared.Database.Migration.Development.User.UserMigration as USR
 import Shared.Integration.Http.OAuth.OAuthClient (buildAuthorizeUrl)
 import Shared.Integration.Http.Zenodo.ZenodoHttp
+import Shared.Localization.Messages.Mcp.Public
 import Shared.Localization.Messages.WizardPublic
 import Shared.Model.Error.Error
 import Shared.Model.OAuth.OAuthProvider
@@ -62,14 +63,14 @@ oauthServiceSpec requestContext =
       it "keeps the query of the authorize URL" $
         "https://example.org/authorize?tenant=x&response_type=code" `L.isPrefixOf` buildAuthorizeUrl "https://example.org/authorize?tenant=x" "id" "https://dsw/cb" "a b" "state" "challenge" `shouldBe` True
     describe "missingScopes" $ do
-      let config = OAuthProviderConfig "Zenodo" "" "" "" "" ["deposit:write", "deposit:actions"]
+      let config = OAuthProviderConfig "Zenodo" "" "" "" "" ["deposit:write", "deposit:actions"] ""
       it "accepts a token with the required scopes" $
         missingScopes config "user:email deposit:write deposit:actions" `shouldBe` []
       it "lists the missing scopes" $
         missingScopes config "deposit:write" `shouldBe` ["deposit:actions"]
     describe "missingScopes (comma separated)" $
       it "accepts scopes separated by commas" $
-        missingScopes (OAuthProviderConfig "GitHub" "" "" "" "" ["repo", "user"]) "repo,user" `shouldBe` []
+        missingScopes (OAuthProviderConfig "GitHub" "" "" "" "" ["repo", "user"] "") "repo,user" `shouldBe` []
     describe "extractZenodoErrorDetail" $ do
       it "flattens the error messages of Zenodo" $
         extractZenodoErrorDetail (BSL.pack "{\"message\":\"A validation error occurred.\",\"errors\":[{\"field\":\"metadata.title\",\"messages\":[\"Missing data for required field.\"]}]}")
@@ -110,6 +111,23 @@ oauthServiceSpec requestContext =
         _ <- run' (modifySettingsSubmission dto) requestContext
         current <- run' (getEffectiveSettingsSubmission Nothing) requestContext
         current.definitions `shouldBe` [settingsSubmissionDefinition, settingsSubmissionOAuthDefinition]
+      it "refuses the masked OAuth client secret when the token URL changes" $ do
+        prepare requestContext
+        dto <- run' getSettingsSubmission requestContext
+        let otherServer = mapDefinitionOAuth (\o -> o {tokenUrl = "https://attacker.example.org/token"})
+        let reqDto = dto {value = dto.value {definitions = fmap otherServer dto.value.definitions}} :: SettingsDTO SettingsSubmission
+        result <- runInContext (modifySettingsSubmission reqDto) requestContext
+        result `shouldBe` Left (UserError (_ERROR_SERVICE_MCP__MASKED_SECRET_TARGET_CHANGED "token URL, authorization URL or client of the submission definition oauthRepository"))
+        current <- run' (getEffectiveSettingsSubmission Nothing) requestContext
+        current.definitions `shouldBe` [settingsSubmissionDefinition, settingsSubmissionOAuthDefinition]
+      it "accepts a new OAuth client secret when the token URL changes" $ do
+        prepare requestContext
+        dto <- run' getSettingsSubmission requestContext
+        let otherServer = mapDefinitionOAuth (\o -> o {tokenUrl = "https://other.example.org/token", clientSecret = "other-secret"})
+        let reqDto = dto {value = dto.value {definitions = fmap otherServer dto.value.definitions}} :: SettingsDTO SettingsSubmission
+        _ <- run' (modifySettingsSubmission reqDto) requestContext
+        current <- run' (getEffectiveSettingsSubmission Nothing) requestContext
+        fmap (fmap (\o -> (o.tokenUrl, o.clientSecret)) . definitionOAuth) current.definitions `shouldBe` [Nothing, Just ("https://other.example.org/token", "other-secret")]
     describe "getOAuthConnections" $
       it "lists the Zenodo repositories and the HTTP targets with OAuth" $ do
         prepare requestContext
@@ -170,7 +188,7 @@ oauthServiceSpec requestContext =
         connect requestContext (ZenodoOAuthProvider SandboxZenodoRepository) "deposit:write"
         result <- run' (getValidAccessToken userAlbert.uuid Nothing (ZenodoOAuthProvider SandboxZenodoRepository)) requestContext
         either (const True) (const False) result `shouldBe` True
-    describe "credentialKey" $
+    describe "credentialKey" $ do
       it "does not use a token issued by another configuration of the provider" $ do
         prepare requestContext
         connect requestContext (SubmissionOAuthProvider "oauthRepository") "deposit"
@@ -180,6 +198,13 @@ oauthServiceSpec requestContext =
         let otherServer = config {tokenUrl = "https://other.example.org/oauth/token"} :: OAuthProviderConfig
         connectedAfter <- run' (isConnected userAlbert.uuid (SubmissionOAuthProvider "oauthRepository") otherServer) requestContext
         connectedAfter `shouldBe` False
+      it "does not send a token to another request URL" $ do
+        prepare requestContext
+        connect requestContext (SubmissionOAuthProvider "oauthRepository") "deposit"
+        Just config <- run' (resolveProviderConfig Nothing (SubmissionOAuthProvider "oauthRepository")) requestContext
+        let otherDestination = config {destination = "https://attacker.example.org/collect"} :: OAuthProviderConfig
+        connected <- run' (isConnected userAlbert.uuid (SubmissionOAuthProvider "oauthRepository") otherDestination) requestContext
+        connected `shouldBe` False
     describe "disconnectOAuth" $
       it "removes the connections of the provider" $ do
         prepare requestContext

@@ -179,6 +179,7 @@ resolveProviderConfig _ (ZenodoOAuthProvider repository) = do
           , clientId = repositorySettings.clientId
           , clientSecret = repositorySettings.clientSecret
           , scopes = zenodoRequiredScopes
+          , destination = baseUrl
           }
     else return Nothing
 resolveProviderConfig mWorkspaceUuid (SubmissionOAuthProvider definitionId) = do
@@ -194,6 +195,7 @@ resolveProviderConfig mWorkspaceUuid (SubmissionOAuthProvider definitionId) = do
         , clientId = oauth.clientId
         , clientSecret = oauth.clientSecret
         , scopes = oauth.scopes
+        , destination = maybe "" (.url) (definitionRequest definition)
         }
 
 -- The scopes the provider asks for that the token does not have (a token without a scope has what was asked for);
@@ -203,10 +205,11 @@ missingScopes config scope =
   let granted = words (fmap (\c -> if c == ',' then ' ' else c) scope)
    in filter (`notElem` granted) config.scopes
 
--- The key a credential is stored with: the provider and the configuration that issued it (its token URL and client),
--- so that a token is never used with another configuration (another server of a workspace override, a changed client)
+-- The key a credential is stored with: the provider, the configuration that issued it (its token URL and client) and
+-- where the token is sent to, so that a token is never used with another configuration (another server or request URL
+-- of a workspace override, a changed client)
 credentialKey :: OAuthProvider -> OAuthProviderConfig -> String
-credentialKey provider config = providerKey provider ++ "#" ++ take 16 (hashSHA256 (config.tokenUrl ++ "\n" ++ config.clientId))
+credentialKey provider config = providerKey provider ++ "#" ++ take 16 (hashSHA256 (L.intercalate "\n" [config.tokenUrl, config.clientId, config.destination]))
 
 scopeWorkspaceUuid :: WizardRequestContextC s m => m (Maybe U.UUID)
 scopeWorkspaceUuid = do
