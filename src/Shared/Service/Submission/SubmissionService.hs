@@ -23,7 +23,6 @@ import Shared.Database.DAO.Project.ProjectDAO
 import Shared.Database.DAO.Submission.SubmissionDAO
 import Shared.Database.DAO.WizardCommon
 import Shared.Integration.Http.Submission.Runner
-import Shared.Localization.Locale (toLocaleMessage)
 import Shared.Localization.Messages.Public
 import Shared.Localization.Messages.WizardPublic
 import Shared.Model.Automation.AutomationEvent
@@ -60,7 +59,7 @@ import Shared.Service.Settings.WorkspaceSettingsService
 import Shared.Service.Submission.SubmissionMapper
 import Shared.Service.User.Profile.UserProfileService
 import Shared.Service.Zenodo.ZenodoSubmitter
-import Shared.Util.Error (tryError)
+import Shared.Util.Error (appErrorMessage, tryError)
 import Shared.Util.JSON
 import Shared.Util.Uuid
 
@@ -150,17 +149,18 @@ createSubmission projectUuid reqDto =
     mSubmissionList <- findSubmissionListByUuid submission.uuid
     maybe (throwError . GeneralServerError $ "Submission was not created") return mSubmissionList
 
--- Called by the submission command (as the user who created the submission) whenever one of its documents is finished
 -- Called by the submission command (as the user who created the submission) whenever one of its documents is finished.
 -- The submission row is locked until the end of the transaction, so that two commands finishing at once (two documents
 -- done together) cannot both send it. Any error while sending (an exception included) fails the submission instead of
--- failing the command, so that the command is never retried after a part was already sent.
+-- failing the command, so that the command is never retried after a part was already sent. The documents are locked
+-- before their states are read, so that a document finished while the submission was being created is not missed.
 finishSubmission :: WizardRequestContextC s m => U.UUID -> m ()
 finishSubmission submissionUuid =
   runInTransaction $ do
     mSubmission <- lockSubmissionByUuid submissionUuid
     case mSubmission of
       Just submission | submission.state == InProgressSubmissionState -> do
+        lockSubmissionDocuments submission.uuid
         submissionDocuments <- findSubmissionDocuments submission.uuid
         case traverse (.documentUuid) submissionDocuments of
           Nothing -> failSubmission submission "A document of the submission was deleted"
@@ -187,13 +187,6 @@ timeOutSubmissions timeoutInMinutes = do
     local (setTenantUuid submission.tenantUuid) $ do
       project <- findProjectByUuid submission.projectUuid
       emitEvent (ProjectSubmissionFailedEvent project submission submission.returnedData)
-
-appErrorMessage :: AppError -> String
-appErrorMessage (UserError record) = toLocaleMessage record
-appErrorMessage (NotExistsError record) = toLocaleMessage record
-appErrorMessage (ForbiddenError record) = toLocaleMessage record
-appErrorMessage (GeneralServerError message) = message
-appErrorMessage _ = "An unexpected error occurred"
 
 -- --------------------------------
 -- PRIVATE

@@ -32,7 +32,7 @@ supportSection :: WizardRequestContextC s m => OverridableSettings m SettingsSup
 supportSection = OverridableSettings "support" Support.table Support.childTables Support.findSettingsSupport Support.saveSettingsSupport (const (return ())) supportChanges
 
 submissionSection :: WizardRequestContextC s m => OverridableSettings m SettingsSubmission
-submissionSection = OverridableSettings "submission" Submission.table Submission.childTables findDecryptedSettingsSubmission saveEncryptedSettingsSubmission (const (return ())) submissionChanges
+submissionSection = OverridableSettings "submission" Submission.table Submission.childTables findDecryptedSettingsSubmission saveEncryptedSettingsSubmission validateSubmissionDefinitions submissionChanges
 
 -- The OAuth client secrets of the submission definitions are stored encrypted and never returned: they show as ********
 -- and ******** sent back keeps the stored value (of the same definition, of the organization for a new override) as

@@ -13,7 +13,7 @@ import Shared.Model.OAuth.OAuthSession
 import Shared.Model.Submission.SubmissionList
 import Shared.Service.OAuth.OAuthService
 import Shared.Service.Submission.SubmissionService
-import Shared.Util.Error (tryError)
+import Shared.Util.Error (appErrorMessage, tryError)
 
 completeOAuthAuthorization :: WizardRequestContextC s m => OAuthCallbackDTO -> m OAuthCallbackResultDTO
 completeOAuthAuthorization reqDto =

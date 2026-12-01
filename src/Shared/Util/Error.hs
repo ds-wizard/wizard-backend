@@ -5,6 +5,7 @@ import Control.Monad.Error.Class (MonadError, catchError)
 import Control.Monad.Except (throwError)
 import qualified Data.Map.Strict as M
 
+import Shared.Localization.Locale (toLocaleMessage)
 import Shared.Model.Error.Error
 
 tryError :: MonadError e m => m a -> m (Either e a)
@@ -48,3 +49,11 @@ combineErrorsWithContext acc functions = do
       case eResult of
         Right newAcc -> return (oldAcc ++ newAcc, oldError)
         Left newError -> return (oldAcc, mergeErrors oldError newError)
+
+-- The message of an error for a user (a submission result, an event), without the internals of the error
+appErrorMessage :: AppError -> String
+appErrorMessage (UserError record) = toLocaleMessage record
+appErrorMessage (NotExistsError record) = toLocaleMessage record
+appErrorMessage (ForbiddenError record) = toLocaleMessage record
+appErrorMessage (GeneralServerError message) = message
+appErrorMessage _ = "An unexpected error occurred"

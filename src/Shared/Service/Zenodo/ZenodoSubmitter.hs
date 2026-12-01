@@ -37,7 +37,7 @@ import Shared.S3.Document.DocumentS3
 import Shared.Service.OAuth.OAuthService
 import Shared.Service.Tenant.TenantHelper (getClientUrl)
 import Shared.Service.Zenodo.ZenodoMetadataMapper
-import Shared.Util.Error (tryError)
+import Shared.Util.Error (appErrorMessage, tryError)
 
 data ZenodoTarget = ZenodoTarget
   { repository :: ZenodoRepository
@@ -67,13 +67,13 @@ submitToZenodo submission target project documents =
           eDraft <- resolveDraft client submission reducedPayload userUuid
           case eDraft of
             Left error -> return (Left error)
-            Right (recordId, createdNew) -> do
+            Right (recordId, createdNew, existingKeys) -> do
               -- An exception (not only an error Zenodo returned) must not leave the draft behind either
-              eResult <- withSavepoint (const True) (tryError (fillDraft client target recordId (zip keys files) payload reducedPayload))
+              eResult <- withSavepoint (const True) (tryError (fillDraft client target recordId existingKeys (zip keys files) payload reducedPayload))
               let result =
                     case eResult of
                       Right (Right fillResult) -> fillResult
-                      Right (Left appError) -> Left (show appError)
+                      Right (Left appError) -> Left (appErrorMessage appError)
                       Left message -> Left message
               case result of
                 Left error -> do
@@ -89,8 +89,8 @@ submitToZenodo submission target project documents =
                       , targetBaseUrl = Just client.baseUrl
                       }
 
--- The draft to fill: Right (record id, whether it was created now)
-resolveDraft :: WizardRequestContextC s m => ZenodoClient -> Submission -> Value -> U.UUID -> m (Either String (String, Bool))
+-- The draft to fill: Right (record id, whether it was created now, the keys of the files it already has)
+resolveDraft :: WizardRequestContextC s m => ZenodoClient -> Submission -> Value -> U.UUID -> m (Either String (String, Bool, [String]))
 resolveDraft client submission reducedPayload userUuid = do
   mPrevious <- findLatestDoneSubmissionWithExternalId submission.projectUuid submission.definitionId client.baseUrl userUuid
   case mPrevious >>= (.externalId) of
@@ -99,7 +99,7 @@ resolveDraft client submission reducedPayload userUuid = do
       eDraft <- getDraft client previousId
       case eDraft of
         Left error -> return (Left error)
-        Right (Just _) -> withClearedFiles previousId False
+        Right (Just _) -> withExistingFiles previousId False
         Right Nothing -> do
           eRecord <- getRecord client previousId
           case eRecord of
@@ -108,24 +108,20 @@ resolveDraft client submission reducedPayload userUuid = do
               eVersion <- createNewVersion client previousId
               case eVersion >>= recordIdOf of
                 Left error -> return (Left error)
-                Right versionId -> withClearedFiles versionId True
+                Right versionId -> withExistingFiles versionId True
             Right Nothing -> createNew
   where
     createNew = do
       eRecord <- createRecord client reducedPayload
-      return $ fmap (\recordId -> (recordId, True)) (eRecord >>= recordIdOf)
-    withClearedFiles recordId createdNew = do
-      eKeys <- listDraftFileKeys client recordId
-      case eKeys of
-        Left error -> return (Left error)
-        Right keys -> do
-          results <- traverse (deleteDraftFile client recordId) keys
-          return $ (recordId, createdNew) <$ sequence results
+      return $ fmap (\recordId -> (recordId, True, [])) (eRecord >>= recordIdOf)
+    withExistingFiles recordId createdNew = fmap (\keys -> (recordId, createdNew, keys)) <$> listDraftFileKeys client recordId
 
--- Uploads the files, sets the metadata (retried reduced when Zenodo rejects it) and attaches the draft to the community
-fillDraft :: WizardRequestContextC s m => ZenodoClient -> ZenodoTarget -> String -> [(String, BS.ByteString)] -> Value -> Value -> m (Either String (Value, [String]))
-fillDraft client target recordId files payload reducedPayload = do
-  uploads <- traverse (uncurry (uploadDraftFile client recordId)) files
+-- Uploads the files, sets the metadata (retried reduced when Zenodo rejects it) and attaches the draft to the community.
+-- The files the draft already has are removed only once the new ones and the metadata are in, so that a failed
+-- submission does not empty the draft; only a file replaced by one with the same key goes right before its upload.
+fillDraft :: WizardRequestContextC s m => ZenodoClient -> ZenodoTarget -> String -> [String] -> [(String, BS.ByteString)] -> Value -> Value -> m (Either String (Value, [String]))
+fillDraft client target recordId existingKeys files payload reducedPayload = do
+  uploads <- traverse uploadFile files
   case sequence uploads of
     Left error -> return (Left error)
     Right _ -> do
@@ -142,8 +138,17 @@ fillDraft client target recordId files payload reducedPayload = do
       case eMetadata of
         Left error -> return (Left error)
         Right (draft, warnings) -> do
+          staleWarnings <- removeStaleFiles
           communityWarnings <- attachCommunity client target recordId
-          return (Right (draft, warnings ++ communityWarnings))
+          return (Right (draft, warnings ++ staleWarnings ++ communityWarnings))
+  where
+    newKeys = fmap fst files
+    uploadFile (key, content) = do
+      eDeleted <- if key `elem` existingKeys then deleteDraftFile client recordId key else return (Right ())
+      either (return . Left) (const (uploadDraftFile client recordId key content)) eDeleted
+    removeStaleFiles = do
+      results <- traverse (\key -> fmap ((,) key) (deleteDraftFile client recordId key)) (filter (`notElem` newKeys) existingKeys)
+      return ["The old file " ++ key ++ " could not be removed from the draft: " ++ error | (key, Left error) <- results]
 
 attachCommunity :: WizardRequestContextC s m => ZenodoClient -> ZenodoTarget -> String -> m [String]
 attachCommunity client target recordId =

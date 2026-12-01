@@ -64,6 +64,17 @@ lockSubmissionByUuid uuid = do
   logQuery sql params
   listToMaybe <$> runDB (\conn -> query conn sql params)
 
+-- Locks the documents of a submission against changes of their state until the end of the transaction: a document
+-- that is being finished at the same moment is then read as finished (its update is waited for), and one that is
+-- finished later sees the submission committed, so its trigger queues another command
+lockSubmissionDocuments :: WizardRequestContextC s m => U.UUID -> m ()
+lockSubmissionDocuments submissionUuid = do
+  tenantUuid <- asks (.tenantUuid')
+  let sql = "SELECT d.uuid FROM document d JOIN submission_document sd ON sd.document_uuid = d.uuid WHERE sd.tenant_uuid = ? AND sd.submission_uuid = ? FOR SHARE OF d"
+  let params = [toField tenantUuid, toField submissionUuid]
+  logQuery sql params
+  void (runDB (\conn -> query conn sql params :: IO [Only U.UUID]))
+
 findLatestDoneSubmissionWithExternalId :: WizardRequestContextC s m => U.UUID -> String -> String -> U.UUID -> m (Maybe Submission)
 findLatestDoneSubmissionWithExternalId projectUuid definitionId targetBaseUrl userUuid = do
   tenantUuid <- asks (.tenantUuid')

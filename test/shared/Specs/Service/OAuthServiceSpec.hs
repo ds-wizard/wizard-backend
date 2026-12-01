@@ -24,7 +24,7 @@ import Shared.Database.Migration.Development.User.Data.WizardUsers
 import qualified Shared.Database.Migration.Development.User.UserMigration as USR
 import Shared.Integration.Http.OAuth.OAuthClient (buildAuthorizeUrl)
 import Shared.Integration.Http.Zenodo.ZenodoHttp
-import Shared.Localization.Messages.Mcp.Public
+import Shared.Localization.Messages.Settings.Public
 import Shared.Localization.Messages.WizardPublic
 import Shared.Model.Error.Error
 import Shared.Model.OAuth.OAuthProvider
@@ -117,9 +117,28 @@ oauthServiceSpec requestContext =
         let otherServer = mapDefinitionOAuth (\o -> o {tokenUrl = "https://attacker.example.org/token"})
         let reqDto = dto {value = dto.value {definitions = fmap otherServer dto.value.definitions}} :: SettingsDTO SettingsSubmission
         result <- runInContext (modifySettingsSubmission reqDto) requestContext
-        result `shouldBe` Left (UserError (_ERROR_SERVICE_MCP__MASKED_SECRET_TARGET_CHANGED "token URL, authorization URL or client of the submission definition oauthRepository"))
+        result `shouldBe` Left (UserError (_ERROR_SERVICE_SETTINGS__MASKED_SECRET_TARGET_CHANGED "oauthRepository"))
         current <- run' (getEffectiveSettingsSubmission Nothing) requestContext
         current.definitions `shouldBe` [settingsSubmissionDefinition, settingsSubmissionOAuthDefinition]
+      it "refuses the masked OAuth client secret when no secret is stored for the definition" $ do
+        prepare requestContext
+        dto <- run' getSettingsSubmission requestContext
+        let renamed = fmap (\d -> if d.sId == "oauthRepository" then d {sId = "renamedRepository"} :: SettingsSubmissionDefinition else d) dto.value.definitions
+        let reqDto = dto {value = dto.value {definitions = renamed}} :: SettingsDTO SettingsSubmission
+        result <- runInContext (modifySettingsSubmission reqDto) requestContext
+        result `shouldBe` Left (UserError (_ERROR_SERVICE_SETTINGS__MASKED_SECRET_NOT_STORED "renamedRepository"))
+      it "refuses definitions with the same id" $ do
+        prepare requestContext
+        dto <- run' getSettingsSubmission requestContext
+        let reqDto = dto {value = dto.value {definitions = fmap (\d -> d {sId = "repository"} :: SettingsSubmissionDefinition) dto.value.definitions}} :: SettingsDTO SettingsSubmission
+        result <- runInContext (modifySettingsSubmission reqDto) requestContext
+        result `shouldBe` Left (UserError (_ERROR_SERVICE_SETTINGS__SUBMISSION_DEFINITION_ID_DUPLICATE "repository"))
+      it "refuses a definition id with the separator #" $ do
+        prepare requestContext
+        dto <- run' getSettingsSubmission requestContext
+        let reqDto = dto {value = dto.value {definitions = fmap (\d -> d {sId = d.sId ++ "#eu"} :: SettingsSubmissionDefinition) dto.value.definitions}} :: SettingsDTO SettingsSubmission
+        result <- runInContext (modifySettingsSubmission reqDto) requestContext
+        result `shouldBe` Left (UserError (_ERROR_SERVICE_SETTINGS__SUBMISSION_DEFINITION_ID_INVALID (settingsSubmissionDefinition.sId ++ "#eu")))
       it "accepts a new OAuth client secret when the token URL changes" $ do
         prepare requestContext
         dto <- run' getSettingsSubmission requestContext
