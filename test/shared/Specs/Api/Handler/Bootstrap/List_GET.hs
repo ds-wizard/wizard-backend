@@ -21,6 +21,7 @@ import Shared.Database.Migration.Development.Settings.Data.Settings
 import Shared.Database.Migration.Development.Tenant.Data.WizardTenants
 import Shared.Database.Migration.Development.User.Data.WizardUsers
 import qualified Shared.Database.Migration.Development.User.UserMigration as U
+import Shared.Model.Settings.SettingsDM
 import Shared.Model.Tenant.Tenant
 import WizardServer.Api.Resource.Bootstrap.BootstrapJM ()
 import WizardServer.Database.DAO.User.UserPluginSettingsDAO
@@ -63,6 +64,7 @@ bootstrapSettings =
     , lookAndFeel = settingsLookAndFeel
     , users = settingsUsers
     , registry = settingsRegistry
+    , zenodo = defaultSettingsZenodo
     }
 
 -- ----------------------------------------------------
