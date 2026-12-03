@@ -1,5 +1,7 @@
 module Specs.Api.Handler.ApiSpec where
 
+import Data.Aeson (encode)
+import qualified Data.ByteString.Lazy as BSL
 import qualified Data.HashMap.Strict.InsOrd as HM
 import Data.Swagger (Swagger (..))
 import Test.Hspec
@@ -14,6 +16,8 @@ shouldServe = mapM_ (\path -> declaredPaths `shouldContain` [path])
 
 apiSpec =
   describe "Wizard API" $ do
+    it "renders the whole document with every schema" $
+      BSL.length (encode (swagger "0.0.0")) `shouldSatisfy` (> 0)
     it "serves the feature endpoints flat" $
       shouldServe ["/projects", "/knowledge-model-packages", "/document-templates", "/type-hints", "/workspaces", "/workspaces/{uuid}/members/{userUuid}"]
     it "serves the management endpoints flat" $
