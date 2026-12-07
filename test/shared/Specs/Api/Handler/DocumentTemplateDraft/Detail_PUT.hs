@@ -16,6 +16,7 @@ import Shared.Api.Resource.DocumentTemplate.DocumentTemplateChangeJM ()
 import Shared.Api.Resource.DocumentTemplate.Draft.DocumentTemplateDraftChangeDTO
 import Shared.Api.Resource.DocumentTemplate.Draft.DocumentTemplateDraftDetailJM ()
 import Shared.Api.Resource.Error.ErrorJM ()
+import Shared.Database.DAO.DocumentTemplate.DocumentTemplateDAO
 import Shared.Database.DAO.DocumentTemplate.DocumentTemplateDraftDataDAO
 import Shared.Database.DAO.Package.KnowledgeModelPackageDAO
 import Shared.Database.DAO.Package.KnowledgeModelPackageEventDAO
@@ -29,6 +30,7 @@ import Shared.Localization.Messages.KnowledgeModel.Public
 import Shared.Model.DocumentTemplate.DocumentTemplate
 import Shared.Model.DocumentTemplate.DocumentTemplateDraftDetail
 import Shared.Model.Error.Error
+import Shared.Util.Uuid
 import WizardServer.Model.Context.RequestContext
 
 import SharedTest.Specs.Api.Common
@@ -80,6 +82,7 @@ test_200 requestContext = do
     requestContext
     (wizardDocumentTemplateDraftChangeDTO {version = "3.0.0"} :: DocumentTemplateDraftChangeDTO)
     (wizardDocumentTemplateDraft {version = "3.0.0"} :: DocumentTemplate)
+  test_200_older_major requestContext
 
 create_test_200 title requestContext reqDto expDto =
   it title $
@@ -104,20 +107,45 @@ create_test_200 title requestContext reqDto expDto =
       -- AND: Find result in DB and compare with expectation state
       assertExistenceOfDocumentTemplateInDB requestContext wizardDocumentTemplateDeprecated
 
+test_200_older_major requestContext =
+  it "HTTP 200 OK (publish a version of an older major)" $
+    do
+      -- GIVEN: Prepare request
+      let reqDto = wizardDocumentTemplateDraftChangeDTO {phase = ReleasedDocumentTemplatePhase} :: DocumentTemplateDraftChangeDTO
+      -- AND: Prepare expectation
+      let expStatus = 200
+      let expHeaders = resCtHeaderPlain : resCorsHeadersPlain
+      let expDto = wizardDocumentTemplateDraft {phase = ReleasedDocumentTemplatePhase} :: DocumentTemplate
+      -- AND: Run migrations
+      runInContextIO DT_Migration.runMigration requestContext
+      runInContextIO (insertDocumentTemplate newerMajorDocumentTemplate) requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders (reqBodyT reqDto)
+      -- THEN: Compare response with expectation
+      result <- destructResponse' response
+      let (status, headers, resDto) = result :: (Int, ResponseHeaders, DocumentTemplateDraftDetail)
+      assertResStatus status expStatus
+      assertResHeaders headers expHeaders
+      compareTemplateDtos resDto expDto
+
+newerMajorDocumentTemplate =
+  wizardDocumentTemplate {uuid = u' "8e2a5b1c-3f4d-4c6e-9a7b-0d1e2f3a4b5c", version = "3.0.0"} :: DocumentTemplate
+
 -- ----------------------------------------------------
 -- ----------------------------------------------------
 -- ----------------------------------------------------
 test_400 requestContext =
-  it "HTTP 400 BAD REQUEST when released version is not higher than the previous one" $
+  it "HTTP 400 BAD REQUEST when released version is not higher than the previous one of the same major" $
     do
       -- GIVEN: Prepare request
-      let reqDto = wizardDocumentTemplateDraftChangeDTO {version = "0.5.0", phase = ReleasedDocumentTemplatePhase} :: DocumentTemplateDraftChangeDTO
+      let reqDto = wizardDocumentTemplateDraftChangeDTO {version = "1.2.0", phase = ReleasedDocumentTemplatePhase} :: DocumentTemplateDraftChangeDTO
       -- AND: Prepare expectation
       let expStatus = 400
       let expHeaders = resCtHeader : resCorsHeaders
       let expBody = encode (UserError _ERROR_SERVICE_PKG__HIGHER_NUMBER_IN_NEW_VERSION)
       -- AND: Run migrations
       runInContextIO DT_Migration.runMigration requestContext
+      runInContextIO (insertDocumentTemplate sameMajorDocumentTemplate) requestContext
       -- WHEN: Call API
       response <- request reqMethod reqUrl reqHeaders (reqBodyT reqDto)
       -- THEN: Compare response with expectation
@@ -126,6 +154,9 @@ test_400 requestContext =
       response `shouldRespondWith` responseMatcher
       -- AND: Find result in DB and compare with expectation state
       assertExistenceOfDocumentTemplateInDB requestContext wizardDocumentTemplateDraft
+
+sameMajorDocumentTemplate =
+  wizardDocumentTemplate {uuid = u' "8e2a5b1c-3f4d-4c6e-9a7b-0d1e2f3a4b5c", version = "1.5.0"} :: DocumentTemplate
 
 -- ----------------------------------------------------
 -- ----------------------------------------------------
