@@ -21,6 +21,13 @@ httpSpec =
         maskQueryString "?Authorization=Bearer%20eyJhbGciOi.x.y" `shouldBe` "?Authorization=***"
       it "keeps the other parameters" $
         maskQueryString "?q=abc&Authorization=Bearer%20token&page=2" `shouldBe` "?q=abc&Authorization=***&page=2"
+      it "masks the code and ID token of an OpenID callback" $
+        maskQueryString "?code=onetime&state=signed&session_state=session&id_token=eyJ.x.y"
+          `shouldBe` "?code=***&state=signed&session_state=session&id_token=***"
+      it "masks the hash of a password reset link" $
+        maskQueryString "?hash=4b1f2c" `shouldBe` "?hash=***"
+      it "keeps a parameter that only starts like a masked one" $
+        maskQueryString "?codeName=abc&hashes=2" `shouldBe` "?codeName=abc&hashes=2"
       it "keeps a query without Authorization" $
         maskQueryString "?q=abc&size=10" `shouldBe` "?q=abc&size=10"
       it "keeps an empty query" $
