@@ -7,6 +7,7 @@ import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString.Char8 as BS
 import qualified Data.ByteString.Lazy.Char8 as BSL
 import Data.Foldable (traverse_)
+import qualified Data.List as L
 import qualified Data.Map.Strict as M
 import qualified Data.UUID as U
 import Network.HTTP.Types
@@ -101,6 +102,7 @@ test_201 requestContext = do
   create_test_201_provenance_dropped requestContext
   create_test_201_delete_item requestContext
   create_test_201_delete_nested_item requestContext
+  create_test_201_comment_in_existing_thread requestContext
   create_test_201_locked
     "HTTP 201 CREATED if locked questions carry the provenance of their source"
     requestContext
@@ -217,6 +219,28 @@ create_test_201_delete_item requestContext =
       eEventsFromDb <- runInContextIO (findProjectEventsByProjectUuid project1.uuid) requestContext
       liftIO $ fmap (fmap toEventChangeDTO) eEventsFromDb `shouldBe` Right (fmap toEventChangeDTO project1Events ++ [event])
       assertProjectReplyValuesInDB requestContext project1.uuid (fmap (.value) fRepliesWithDeletedItem)
+
+create_test_201_comment_in_existing_thread requestContext =
+  it "HTTP 201 CREATED with a comment in an existing thread, which updates the thread" $
+    -- GIVEN: Prepare request
+    do
+      let event = AddCommentEventChangeDTO' (acche_rQ2_t1_1 {uuid = newThreadCommentUuid1, path = cmtQ1_path, threadUuid = cmtQ1_t1.uuid, commentUuid = newThreadCommentUuid1, newThread = False})
+      let reqBody = encode (ProjectContentChangeDTO {events = [event]})
+      -- AND: Prepare expectation
+      let expStatus = 201
+      let expHeaders = resCtHeaderPlain : resCorsHeadersPlain
+      let expDto = [toEventDTO' event (Just userAlbertSuggestion) (dt' 2018 1 21)]
+      let expType (a :: [ProjectEventDTO]) = a
+      -- AND: Run migrations
+      runProjectMigrations requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders reqBody
+      -- THEN: Compare response with expectation
+      assertListResponseWithoutFields expStatus expHeaders expDto expType response ["createdAt"]
+      -- AND: Compare state in DB with expectation
+      mThread <- getOneFromDB (findProjectCommentThreadById cmtQ1_t1.uuid) requestContext
+      let comment = mThread >>= L.find ((== newThreadCommentUuid1) . (.uuid)) . (.comments)
+      liftIO $ fmap (.updatedAt) mThread `shouldBe` fmap (.createdAt) comment
 
 create_test_201_delete_nested_item requestContext =
   it "HTTP 201 CREATED with a deleted item of a nested list" $
