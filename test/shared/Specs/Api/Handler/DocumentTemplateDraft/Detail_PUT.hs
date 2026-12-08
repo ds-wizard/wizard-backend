@@ -83,6 +83,7 @@ test_200 requestContext = do
     (wizardDocumentTemplateDraftChangeDTO {version = "3.0.0"} :: DocumentTemplateDraftChangeDTO)
     (wizardDocumentTemplateDraft {version = "3.0.0"} :: DocumentTemplate)
   test_200_older_major requestContext
+  test_200_older_minor requestContext
 
 create_test_200 title requestContext reqDto expDto =
   it title $
@@ -131,21 +132,55 @@ test_200_older_major requestContext =
 newerMajorDocumentTemplate =
   wizardDocumentTemplate {uuid = u' "8e2a5b1c-3f4d-4c6e-9a7b-0d1e2f3a4b5c", version = "3.0.0"} :: DocumentTemplate
 
--- ----------------------------------------------------
--- ----------------------------------------------------
--- ----------------------------------------------------
-test_400 requestContext =
-  it "HTTP 400 BAD REQUEST when released version is not higher than the previous one of the same major" $
+test_200_older_minor requestContext =
+  it "HTTP 200 OK (publish a patch of an older minor)" $
     do
       -- GIVEN: Prepare request
-      let reqDto = wizardDocumentTemplateDraftChangeDTO {version = "1.2.0", phase = ReleasedDocumentTemplatePhase} :: DocumentTemplateDraftChangeDTO
+      let reqDto = wizardDocumentTemplateDraftChangeDTO {version = "1.2.1", phase = ReleasedDocumentTemplatePhase} :: DocumentTemplateDraftChangeDTO
+      -- AND: Prepare expectation
+      let expStatus = 200
+      let expHeaders = resCtHeaderPlain : resCorsHeadersPlain
+      let expDto = wizardDocumentTemplateDraft {version = "1.2.1", phase = ReleasedDocumentTemplatePhase} :: DocumentTemplate
+      -- AND: Run migrations
+      runInContextIO DT_Migration.runMigration requestContext
+      runInContextIO (insertDocumentTemplate (releasedDocumentTemplate "1.2.0" "1b4c6d2e-5f7a-4b8c-9d0e-1f2a3b4c5d6e")) requestContext
+      runInContextIO (insertDocumentTemplate sameMajorDocumentTemplate) requestContext
+      -- WHEN: Call API
+      response <- request reqMethod reqUrl reqHeaders (reqBodyT reqDto)
+      -- THEN: Compare response with expectation
+      result <- destructResponse' response
+      let (status, headers, resDto) = result :: (Int, ResponseHeaders, DocumentTemplateDraftDetail)
+      assertResStatus status expStatus
+      assertResHeaders headers expHeaders
+      compareTemplateDtos resDto expDto
+
+-- ----------------------------------------------------
+-- ----------------------------------------------------
+-- ----------------------------------------------------
+test_400 requestContext = do
+  create_test_400
+    "HTTP 400 BAD REQUEST when released version is not higher than the previous one of the same major"
+    requestContext
+    "1.2.0"
+    [sameMajorDocumentTemplate]
+  create_test_400
+    "HTTP 400 BAD REQUEST when released patch is not higher than the previous one of the same minor"
+    requestContext
+    "1.2.1"
+    [releasedDocumentTemplate "1.2.2" "1b4c6d2e-5f7a-4b8c-9d0e-1f2a3b4c5d6e", sameMajorDocumentTemplate]
+
+create_test_400 title requestContext version templates =
+  it title $
+    do
+      -- GIVEN: Prepare request
+      let reqDto = wizardDocumentTemplateDraftChangeDTO {version = version, phase = ReleasedDocumentTemplatePhase} :: DocumentTemplateDraftChangeDTO
       -- AND: Prepare expectation
       let expStatus = 400
       let expHeaders = resCtHeader : resCorsHeaders
       let expBody = encode (UserError _ERROR_SERVICE_PKG__HIGHER_NUMBER_IN_NEW_VERSION)
       -- AND: Run migrations
       runInContextIO DT_Migration.runMigration requestContext
-      runInContextIO (insertDocumentTemplate sameMajorDocumentTemplate) requestContext
+      runInContextIO (traverse_ insertDocumentTemplate templates) requestContext
       -- WHEN: Call API
       response <- request reqMethod reqUrl reqHeaders (reqBodyT reqDto)
       -- THEN: Compare response with expectation
@@ -155,8 +190,9 @@ test_400 requestContext =
       -- AND: Find result in DB and compare with expectation state
       assertExistenceOfDocumentTemplateInDB requestContext wizardDocumentTemplateDraft
 
-sameMajorDocumentTemplate =
-  wizardDocumentTemplate {uuid = u' "8e2a5b1c-3f4d-4c6e-9a7b-0d1e2f3a4b5c", version = "1.5.0"} :: DocumentTemplate
+sameMajorDocumentTemplate = releasedDocumentTemplate "1.5.0" "8e2a5b1c-3f4d-4c6e-9a7b-0d1e2f3a4b5c"
+
+releasedDocumentTemplate version uuid = wizardDocumentTemplate {uuid = u' uuid, version = version} :: DocumentTemplate
 
 -- ----------------------------------------------------
 -- ----------------------------------------------------
