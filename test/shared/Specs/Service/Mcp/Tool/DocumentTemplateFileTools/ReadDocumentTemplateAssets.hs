@@ -44,7 +44,7 @@ reqUrl = "/api/mcp"
 
 reqHeaders = [reqAuthHeader, reqCtHeader]
 
-reqArguments = draftArguments ["paths" .= [draftAsset.fileName, imageAsset.fileName, "missing.png"]]
+reqArguments = draftArguments ["paths" .= [imageAsset.fileName, draftAsset.fileName, "missing.png"]]
 
 reqBody = toolCallBody "read_document_template_assets" reqArguments
 
@@ -71,7 +71,7 @@ test_200 requestContext = do
       response `shouldRespondWith` responseMatcher
       let Just structuredContent = structuredContentOf response
       let Just (Array assets) = valueField "assets" structuredContent
-      let [textAsset, binaryAsset] = V.toList assets
+      let [binaryAsset, textAsset] = V.toList assets
       liftIO $ stringField "fileName" textAsset `shouldBe` Just draftAsset.fileName
       liftIO $ (stringField "thirdPartyContent" =<< valueField "content" textAsset) `shouldBe` Just (BS.unpack assetLogoContent)
       liftIO $ stringField "fileName" binaryAsset `shouldBe` Just imageAsset.fileName
