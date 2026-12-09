@@ -55,7 +55,8 @@ assertExistenceOfProjectInDB requestContext project projectEvents = do
   eProject <- runInContextIO (findProjectByUuid project.uuid) requestContext
   liftIO $ isRight eProject `shouldBe` True
   let (Right projectFromDb) = eProject
-  compareProjectDtos projectFromDb project
+  liftIO $ projectFromDb.permissions `shouldMatchList` project.permissions
+  compareProjectDtos (projectFromDb {permissions = []} :: Project) (project {permissions = []} :: Project)
   eProjectEvents <- runInContextIO (findProjectEventsByProjectUuid project.uuid) requestContext
   liftIO $ isRight eProjectEvents `shouldBe` True
   let (Right projectEventsFromDb) = eProjectEvents

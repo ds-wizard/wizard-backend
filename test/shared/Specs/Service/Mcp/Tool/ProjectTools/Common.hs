@@ -107,7 +107,8 @@ projectUuidsOf response =
 assertExistenceOfProjectInDB :: RequestContext -> Project -> WaiSession () ()
 assertExistenceOfProjectInDB requestContext expProject = do
   project <- getOneFromDB (findProjectByUuid expProject.uuid) requestContext
-  liftIO $ project `shouldBe` expProject
+  liftIO $ project.permissions `shouldMatchList` expProject.permissions
+  liftIO $ (project {permissions = []} :: Project) `shouldBe` (expProject {permissions = []} :: Project)
 
 assertAbsenceOfProjectInDB :: RequestContext -> U.UUID -> WaiSession () ()
 assertAbsenceOfProjectInDB requestContext projectUuid = do
