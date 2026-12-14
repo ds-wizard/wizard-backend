@@ -88,6 +88,7 @@ import Specs.Database.DAO.Websocket.WebsocketOutboxDAOSpec
 import Specs.Database.Migration.Production.Migration_4_35_2.MigrationSpec
 import Specs.Database.Migration.Production.Migration_5_0_0.MigrationSpec
 import Specs.Database.Migration.Production.PermissionMappingSpec
+import Specs.Integration.Http.Common.HttpClientSpec
 import Specs.Integration.Http.Common.ResponseMapperSpec
 import Specs.Integration.Http.Common.SsrfProtectionSpec
 import Specs.Integration.Http.TypeHint.RequestMapperSpec
@@ -356,6 +357,7 @@ main =
               persistentCommandDAOSpec requestContext
               websocketConnectionDAOSpec requestContext
               websocketOutboxDAOSpec requestContext
+            describe "INTEGRATION" $ describe "Http" $ describe "Common" $ httpClientSpec requestContext
             describe "S3" $ s3CommonSpec requestContext
             describe "SERVICE" $ do
               documentServiceSpec requestContext

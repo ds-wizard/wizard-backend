@@ -26,6 +26,9 @@ httpSpec =
           `shouldBe` "?code=***&state=signed&session_state=session&id_token=***"
       it "masks the hash of a password reset link" $
         maskQueryString "?hash=4b1f2c" `shouldBe` "?hash=***"
+      it "masks the SAML response of a redirect binding" $
+        maskQueryString "?SAMLResponse=signed-assertion&RelayState=abc"
+          `shouldBe` "?SAMLResponse=***&RelayState=abc"
       it "keeps a parameter that only starts like a masked one" $
         maskQueryString "?codeName=abc&hashes=2" `shouldBe` "?codeName=abc&hashes=2"
       it "keeps a query without Authorization" $
