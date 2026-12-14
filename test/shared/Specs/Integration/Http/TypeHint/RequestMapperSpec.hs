@@ -38,9 +38,9 @@ typeHintRequestMapperSpec =
         do
           let integration = integrationWith "https://example.com/search" [MapEntry "X-Q" "{{ rawQ }}"] (Just "{{ rawQ }}")
           -- AND: Expectations
-          let expectation = Right (M.fromList [("X-Q", "a b:c")], "a b:c")
+          let expectation = Right (M.fromList [("X-Q", "text A:B & 50%")], "text A:B & 50%")
           -- WHEN:
-          result <- toHttpRequest integration M.empty M.empty "a b:c"
+          result <- toHttpRequest integration M.empty M.empty "text A:B & 50%"
           -- THEN:
           fmap (\request -> (request.requestHeaders, request.requestBody)) result `shouldBe` expectation
 
