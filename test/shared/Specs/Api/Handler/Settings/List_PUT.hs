@@ -12,6 +12,7 @@ import Shared.Api.Resource.Settings.SettingsDTO
 import Shared.Constant.Workspace
 import Shared.Database.DAO.Settings.SettingsAuthenticationDAO
 import Shared.Database.DAO.Settings.SettingsDAO
+import Shared.Database.DAO.Settings.SettingsLookAndFeelDAO
 import Shared.Database.DAO.Settings.SettingsProjectsDAO
 import Shared.Database.DAO.Settings.SettingsRegistryDAO
 import Shared.Database.DAO.Settings.SettingsRolesDAO
@@ -22,6 +23,7 @@ import Shared.Database.Migration.Development.Settings.Data.Settings
 import Shared.Database.Migration.Development.Tenant.Data.WizardTenants
 import Shared.Database.Migration.Development.User.Data.Roles
 import qualified Shared.Database.Migration.Development.User.UserMigration as U
+import Shared.Localization.Messages.Public
 import Shared.Localization.Messages.Settings.Public
 import Shared.Localization.Messages.WizardPublic
 import Shared.Localization.Messages.Workspace.Public
@@ -46,6 +48,7 @@ list_PUT requestContext =
   describe "PUT /api/settings/{section}" $ do
     test_200_tenant requestContext
     test_200_registry requestContext
+    test_200_look_and_feel requestContext
     test_200_roles requestContext
     test_200_workspace requestContext
     test_200_workspace_role requestContext
@@ -58,6 +61,7 @@ list_PUT requestContext =
     test_400_roles_single_workspace requestContext
     test_400_organization_only requestContext
     test_400_invitation_expiration requestContext
+    test_400_invalid_primary_color requestContext
     test_401 requestContext
     test_403 requestContext
     test_403_roles requestContext
@@ -108,6 +112,20 @@ test_200_registry requestContext =
     -- AND: Find result in DB and compare with expectation state
     mSettings <- getOneFromDB (findSettingsRegistry defaultTenant.uuid) requestContext
     liftIO $ fmap (.apiKey) mSettings `shouldNotBe` Just "NewApiKey"
+
+test_200_look_and_feel requestContext =
+  it "HTTP 200 OK (look-and-feel, tenant=true with a hex primaryColor)" $ do
+    -- GIVEN: Prepare request
+    let reqValue = settingsLookAndFeel {primaryColor = Just "#1a2B3c"} :: SettingsLookAndFeel
+    -- AND: Run migrations
+    runInContextIO U.runMigration requestContext
+    -- WHEN: Call API
+    response <- request reqMethod (tenantUrl "look-and-feel") reqHeaders (settingsBody reqValue Nothing)
+    -- THEN: Compare response with expectation
+    expectJson 200 (SettingsDTO reqValue Nothing Nothing) response
+    -- AND: Find result in DB and compare with expectation state
+    settings <- getOneFromDB (findSettingsLookAndFeel defaultTenant.uuid) requestContext
+    liftIO $ settings `shouldBe` Just reqValue
 
 test_200_roles requestContext = do
   it "HTTP 200 OK (roles, tenant=true)" $ do
@@ -271,6 +289,24 @@ createInvitationExpirationTest requestContext days =
     -- AND: Find result in DB and compare with expectation state
     settings <- getOneFromDB (findSettingsProjects defaultTenant.uuid Nothing) requestContext
     liftIO $ settings `shouldBe` Just settingsProjects
+
+test_400_invalid_primary_color requestContext = do
+  createInvalidPrimaryColorTest requestContext "rgb(10, 20, 30)"
+  createInvalidPrimaryColorTest requestContext "#aabbcc\nbody{display:none}"
+
+createInvalidPrimaryColorTest requestContext color =
+  it ("HTTP 400 BAD REQUEST (look-and-feel, primaryColor " ++ show color ++ ")") $ do
+    -- GIVEN: Prepare request
+    let reqValue = settingsLookAndFeel {primaryColor = Just color} :: SettingsLookAndFeel
+    -- AND: Run migrations
+    runInContextIO U.runMigration requestContext
+    -- WHEN: Call API
+    response <- request reqMethod (tenantUrl "look-and-feel") reqHeaders (settingsBody reqValue Nothing)
+    -- THEN: Compare response with expectation
+    expectJson 400 (ValidationError [] (M.singleton "primaryColor" [_ERROR_VALIDATION__INVALID_COLOR color])) response
+    -- AND: Find result in DB and compare with expectation state
+    settings <- getOneFromDB (findSettingsLookAndFeel defaultTenant.uuid) requestContext
+    liftIO $ settings `shouldBe` Just settingsLookAndFeel
 
 -- ----------------------------------------------------
 -- ----------------------------------------------------
