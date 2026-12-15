@@ -146,9 +146,11 @@ import Specs.Util.ListSpec
 import Specs.Util.LocaleCodeSpec
 import Specs.Util.MapSpec
 import Specs.Util.MathSpec
+import Specs.Util.NumberSpec
 import Specs.Util.SentrySpec
 import Specs.Util.StringSpec
 import Specs.Util.TokenSpec
+import Specs.Util.UuidSpec
 import TestMigration
 
 hLoadConfig fileName loadFn callback = do
@@ -289,6 +291,8 @@ main =
               canonicalSpec
               gettextSpec
               localeCodeSpec
+              numberSpec
+              uuidSpec
           before (resetDB requestContext) $ describe "INTEGRATION TESTING" $ do
             describe "API" $ do
               apiKeyAPI serverContext requestContext
