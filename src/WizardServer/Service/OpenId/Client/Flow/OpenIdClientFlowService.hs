@@ -178,12 +178,11 @@ linkOpenIdIdentity currentUserUuid providerUuid mClientUrl _mError mCode mState 
 -- --------------------------------
 buildOidcClient :: WizardRequestContextC s m => U.UUID -> Maybe String -> m (OpenIdClient, O.OIDC)
 buildOidcClient providerUuid mClientUrl = do
-  httpClientManager <- asks (.httpClientManager')
   clientUrl <- getClientUrl
   mOpenIdClient <- findOpenIdClientDefinitionByUuid' providerUuid
   case mOpenIdClient of
     Just openIdClient -> do
-      prov <- liftIO $ O.discover (T.pack openIdClient.url) httpClientManager
+      prov <- discoverProvider openIdClient.url
       let cId = BS.pack openIdClient.clientId
       let cSecret = BS.pack openIdClient.clientSecret
       let clientCallbackUrl = fromMaybe clientUrl mClientUrl
