@@ -318,6 +318,8 @@ jobs:
           images: |
             ghcr.io/ds-wizard/wizard-server
             datastewardshipwizard/wizard-server
+          flavor: |
+            latest=false
           tags: |
             type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha,enable=${{ github.ref == 'refs/heads/main' }}
