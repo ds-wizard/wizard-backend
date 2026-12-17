@@ -92,6 +92,7 @@ import Specs.Integration.Http.Common.SsrfProtectionSpec
 import Specs.Model.Common.PageSpec
 import Specs.Model.KnowledgeModel.KnowledgeModelAccessorsSpec
 import Specs.Model.PersistentCommand.Mail.MailCommandSpec
+import Specs.S3.CommonSpec
 import Specs.Service.Acl.AclServiceSpec
 import Specs.Service.AuditLog.AuditLogServiceSpec
 import Specs.Service.Coordinate.CoordinateValidationSpec
@@ -278,6 +279,7 @@ main =
               describe "Locale" registryLocaleMapperSpec
               describe "Report" reportGeneratorSpec
               describe "Tenant" tenantValidationSpec
+            describe "S3" $ s3CommonSpec serverContext.serverConfig.s3 serverContext.httpClientManager
             describe "UTIL" $ do
               dateSpec
               mapSpec
