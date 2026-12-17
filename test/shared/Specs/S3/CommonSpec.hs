@@ -1,15 +1,22 @@
 module Specs.S3.CommonSpec where
 
-import Control.Monad (void)
+import qualified Amazonka as AWS
+import Control.Exception (bracket)
+import Control.Monad (void, zipWithM_)
 import qualified Data.ByteString.Lazy.Char8 as BSL
+import Data.Either (isLeft, isRight)
 import Data.Foldable (traverse_)
 import qualified Data.List as L
 import Data.Time
 import Network.HTTP.Client
 import Network.HTTP.Types
+import Network.Minio (CredentialValue (..), listBuckets, runMinioWith)
+import System.Environment (lookupEnv, setEnv, unsetEnv)
 import Test.Hspec
 
 import Shared.Constant.Tenant
+import Shared.Model.Config.ServerConfig
+import Shared.Model.Config.WizardServerConfig
 import Shared.S3.Common
 
 import Specs.Common
@@ -43,6 +50,33 @@ s3CommonSpec requestContext =
         all ((> addUTCTime (-60) now) . snd) objects `shouldBe` True
         -- AND: Clean up
         void $ runInContext (createRemoveObjectsWithPrefixWithTenantFn defaultTenantUuid listedPrefix >> createRemoveObjectWithTenantFn defaultTenantUuid otherObject) requestContext
+    describe "credentialsRefreshTime" $ do
+      let now = UTCTime (fromGregorian 2026 12 17) 0
+      it "refreshes 15 minutes before the credentials expire" $
+        credentialsRefreshTime now (Just . AWS.Time $ addUTCTime (6 * 3600) now) `shouldBe` addUTCTime (6 * 3600 - 900) now
+      it "refreshes credentials without an expiration after an hour" $
+        credentialsRefreshTime now Nothing `shouldBe` addUTCTime 3600 now
+    describe "toCredentialValue" $
+      it "keeps the access key, the secret key and the session token" $ do
+        let authEnv = AWS.AuthEnv (AWS.AccessKey "key") (AWS.Sensitive (AWS.SecretKey "secret")) (Just . AWS.Sensitive $ AWS.SessionToken "token") Nothing
+        toCredentialValue authEnv `shouldBe` CredentialValue "key" "secret" (Just "token")
+    describe "createS3Client" $ do
+      let s3Config = requestContext.serverConfig'.s3
+      it "signs with the configured username and password" $ do
+        result <- listBucketsWith s3Config
+        result `shouldSatisfy` isRight
+      it "signs with the AWS default credential chain when the username is empty" $
+        withAwsEnvKeys s3Config.username s3Config.password $ do
+          result <- listBucketsWith (s3Config {username = "", password = ""} :: ServerConfigS3)
+          result `shouldSatisfy` isRight
+      it "ignores the password when the username is empty" $
+        withAwsEnvKeys "unknown" "unknown" $ do
+          result <- listBucketsWith (s3Config {username = ""} :: ServerConfigS3)
+          result `shouldSatisfy` isLeft
+  where
+    listBucketsWith s3Config = do
+      client <- createS3Client s3Config requestContext.httpClientManager'
+      runMinioWith client listBuckets
 
 downloadObject :: String
 downloadObject = "s3-common-spec/download/content.txt"
@@ -60,3 +94,14 @@ otherObject :: String
 otherObject = "documents/s3-common-spec"
 
 putTenantObject object = createPutObjectWithTenantFn defaultTenantUuid object Nothing Nothing "content"
+
+withAwsEnvKeys :: String -> String -> IO a -> IO a
+withAwsEnvKeys accessKeyId secretAccessKey action =
+  bracket (traverse lookupEnv awsEnvVariables) (zipWithM_ restore awsEnvVariables) $ \_ -> do
+    unsetEnv "AWS_SESSION_TOKEN"
+    setEnv "AWS_ACCESS_KEY_ID" accessKeyId
+    setEnv "AWS_SECRET_ACCESS_KEY" secretAccessKey
+    action
+  where
+    awsEnvVariables = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"]
+    restore name = maybe (unsetEnv name) (setEnv name)
