@@ -87,6 +87,7 @@ import Specs.Database.DAO.Websocket.WebsocketOutboxDAOSpec
 import Specs.Database.Migration.Production.Migration_4_35_2.MigrationSpec
 import Specs.Database.Migration.Production.Migration_5_0_0.MigrationSpec
 import Specs.Database.Migration.Production.PermissionMappingSpec
+import Specs.Integration.Http.Common.HttpClientFactorySpec
 import Specs.Integration.Http.Common.ResponseMapperSpec
 import Specs.Integration.Http.Common.SsrfProtectionSpec
 import Specs.Model.Common.PageSpec
@@ -246,6 +247,7 @@ main =
               describe "Http" $ do
                 describe "Common" commonResponseMapperSpec
                 describe "Common" ssrfProtectionSpec
+                describe "Common" httpClientFactorySpec
             describe "MODEL" $ do
               pageSpec
               knowledgeModelAccessorsSpec
