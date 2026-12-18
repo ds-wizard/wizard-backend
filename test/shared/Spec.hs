@@ -90,11 +90,13 @@ import Specs.Integration.Http.Common.HttpClientFactorySpec
 import Specs.Integration.Http.Common.ResponseMapperSpec
 import Specs.Integration.Http.Common.SsrfProtectionSpec
 import Specs.Model.Common.PageSpec
+import Specs.Model.Config.ServerConfigIMSpec
 import Specs.Model.KnowledgeModel.KnowledgeModelAccessorsSpec
 import Specs.Model.PersistentCommand.Mail.MailCommandSpec
 import Specs.S3.CommonSpec
 import Specs.Service.Acl.AclServiceSpec
 import Specs.Service.AuditLog.AuditLogServiceSpec
+import Specs.Service.Config.Server.ServerConfigValidationSpec
 import Specs.Service.Coordinate.CoordinateValidationSpec
 import Specs.Service.Document.Context.DocumentContextHashSpec
 import Specs.Service.Document.Context.DocumentContextServiceSpec
@@ -249,10 +251,12 @@ main =
                 describe "Common" httpClientFactorySpec
             describe "MODEL" $ do
               pageSpec
+              serverConfigIMSpec serverContext
               knowledgeModelAccessorsSpec
               mailCommandSpec
             describe "SERVICE" $ do
               aclServiceSpec
+              describe "Config" $ serverConfigValidationSpec serverContext
               describe "Coordinate" coordinateValidationSpec
               describe "Document" documentContextHashSpec
               describe "Document Template" documentTemplateUtilSpec

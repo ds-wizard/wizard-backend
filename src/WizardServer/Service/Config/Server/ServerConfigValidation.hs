@@ -12,3 +12,4 @@ validateServerConfig config = do
   validateDatabaseMaxConnections config
   validateGeneralSecret config
   validateGeneralRsaPrivateKey config
+  validateOwnRsaPrivateKey config

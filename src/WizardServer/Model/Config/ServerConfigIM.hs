@@ -53,18 +53,22 @@ instance FromEnv ServerConfigHttpClientRestricted where
       ]
 
 instance FromEnv ServerConfigGeneral where
-  applyEnv serverConfig =
-    applyEnvVariables
-      serverConfig
-      [ \c -> applyEnvVariable "GENERAL_ENVIRONMENT" c.environment (\x -> c {environment = x} :: ServerConfigGeneral)
-      , \c -> applyStringEnvVariable "GENERAL_CLIENT_URL" c.clientUrl (\x -> c {clientUrl = x} :: ServerConfigGeneral)
-      , \c -> applyEnvVariable "GENERAL_SERVER_PORT" c.serverPort (\x -> c {serverPort = x})
-      , \c -> applyStringEnvVariable "GENERAL_SECRET" c.secret (\x -> c {secret = x})
-      , \c -> applyRSAPrivateKeyEnvVariable "GENERAL_RSA_PRIVATE_KEY" c.rsaPrivateKey (\x -> c {rsaPrivateKey = x} :: ServerConfigGeneral)
-      , \c -> applyStringEnvVariable "GENERAL_INTEGRATION_CONFIG" c.integrationConfig (\x -> c {integrationConfig = x})
-      , \c -> applyMaybeStringEnvVariable "GENERAL_PRIVACY_URL" c.privacyUrl (\x -> c {privacyUrl = x} :: ServerConfigGeneral)
-      , \c -> applyMaybeStringEnvVariable "GENERAL_TERMS_OF_SERVICE_URL" c.termsOfServiceUrl (\x -> c {termsOfServiceUrl = x} :: ServerConfigGeneral)
-      ]
+  applyEnv serverConfig = do
+    general <-
+      applyEnvVariables
+        serverConfig
+        [ \c -> applyEnvVariable "GENERAL_ENVIRONMENT" c.environment (\x -> c {environment = x} :: ServerConfigGeneral)
+        , \c -> applyStringEnvVariable "GENERAL_CLIENT_URL" c.clientUrl (\x -> c {clientUrl = x} :: ServerConfigGeneral)
+        , \c -> applyEnvVariable "GENERAL_SERVER_PORT" c.serverPort (\x -> c {serverPort = x})
+        , \c -> applyStringEnvVariable "GENERAL_SECRET" c.secret (\x -> c {secret = x})
+        , \c -> applyRSAPrivateKeyEnvVariable "GENERAL_RSA_PRIVATE_KEY" c.rsaPrivateKey (\x -> c {rsaPrivateKey = x} :: ServerConfigGeneral)
+        , \c -> applyEnvVariable "GENERAL_REQUIRE_OWN_RSA_KEY" c.requireOwnRsaKey (\x -> c {requireOwnRsaKey = x})
+        , \c -> applyStringEnvVariable "GENERAL_INTEGRATION_CONFIG" c.integrationConfig (\x -> c {integrationConfig = x})
+        , \c -> applyMaybeStringEnvVariable "GENERAL_PRIVACY_URL" c.privacyUrl (\x -> c {privacyUrl = x} :: ServerConfigGeneral)
+        , \c -> applyMaybeStringEnvVariable "GENERAL_TERMS_OF_SERVICE_URL" c.termsOfServiceUrl (\x -> c {termsOfServiceUrl = x} :: ServerConfigGeneral)
+        ]
+    warnTestRsaPrivateKey general.rsaPrivateKey
+    return general
 
 instance FromEnv ServerConfigUserRegistration where
   applyEnv serverConfig =
