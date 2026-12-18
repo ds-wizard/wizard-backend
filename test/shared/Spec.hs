@@ -360,6 +360,7 @@ main =
                 describe "Production" $ do
                   migration_4_35_2Spec requestContext
                   migration_5_0_0Spec requestContext
+              daoCommonLoggingSpec requestContext
               persistentCommandDAOSpec requestContext
               websocketConnectionDAOSpec requestContext
               websocketOutboxDAOSpec requestContext
